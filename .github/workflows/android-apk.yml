@@ -23,80 +23,64 @@ jobs:
         run: |
           unzip -q Meet-Kenyans-Android-Prototype-v1.zip -d /tmp/source
           SETTINGS_FILE="$(find /tmp/source -name settings.gradle.kts -print -quit)"
+
           if [ -z "$SETTINGS_FILE" ]; then
             echo "ERROR: settings.gradle.kts not found"
             exit 1
           fi
+
           PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+
           if [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
             echo "ERROR: app/build.gradle.kts not found"
             exit 1
           fi
+
           cp -a "$PROJECT_DIR"/. .
 
       - name: Fix Java and Kotlin compatibility
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
           path = Path("app/build.gradle.kts")
           content = path.read_text()
 
-          android_match = re.search(r'(?m)^(\s*)android\s*\{\s*$', content)
-          if not android_match:
-              raise SystemExit("ERROR: Android configuration block not found")
+          start = content.find("android {")
+          if start == -1:
+              raise SystemExit("ERROR: Android block not found")
 
-          compile_match = re.search(
-              r'(?m)^(\s*)compileOptions\s*\{',
-              content
-          )
+          opening = content.find("{", start)
+          depth = 0
+          closing = -1
 
-          new_block = [
-              "    compileOptions {",
-              "        sourceCompatibility = JavaVersion.VERSION_17",
-              "        targetCompatibility = JavaVersion.VERSION_17",
-              "    }"
-          ]
+          for i in range(opening, len(content)):
+              if content[i] == "{":
+                  depth += 1
+              elif content[i] == "}":
+                  depth -= 1
+                  if depth == 0:
+                      closing = i
+                      break
 
-          if compile_match:
-              start = compile_match.start()
-              opening = content.find("{", start)
-              depth = 0
-              end = None
+          if closing == -1:
+              raise SystemExit("ERROR: Android block is incomplete")
 
-              for i in range(opening, len(content)):
-                  if content[i] == "{":
-                      depth += 1
-                  elif content[i] == "}":
-                      depth -= 1
-                      if depth == 0:
-                          end = i + 1
-                          break
+          settings = """
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
 
-              if end is None:
-                  raise SystemExit("ERROR: Invalid compileOptions block")
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          """
 
-              indent = compile_match.group(1)
-              replacement = "\n".join(
-                  indent + line.strip() for line in new_block
-              )
-              content = content[:start] + replacement + content[end:]
-          else:
-              indent = android_match.group(1) + "    "
-              insertion = "\n".join(
-                  indent + line.strip() for line in new_block
-              )
-              position = android_match.end()
-              content = content[:position] + "\n" + insertion + content[position:]
-
-          content = content.replace(
-              "JavaVersion.VERSION_1_8",
-              "JavaVersion.VERSION_17"
-          )
-
+          content = content[:closing] + settings + content[closing:]
           path.write_text(content)
-          print("Java compatibility set to version 17")
+
+          print("Java and Kotlin targets set to JVM 17")
           PY
 
       - name: Set up Java
