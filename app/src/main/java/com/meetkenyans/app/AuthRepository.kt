@@ -3,30 +3,40 @@ package com.meetkenyans.app
 
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
-import io.github.jan.supabase.auth.user.UserSession
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 object AuthRepository {
 
     suspend fun register(
         email: String,
-        password: String
+        password: String,
+        dateOfBirth: String,
+        gender: String,
+        nationality: String,
+        residenceCountry: String
     ) {
         SupabaseClient.client.auth.signUpWith(Email) {
             this.email = email
             this.password = password
+
+            data = buildJsonObject {
+                put("date_of_birth", dateOfBirth)
+                put("gender", gender)
+                put("nationality", nationality)
+                put("residence_country", residenceCountry)
+            }
         }
     }
 
     suspend fun login(
         email: String,
         password: String
-    ): UserSession? {
+    ) {
         SupabaseClient.client.auth.signInWith(Email) {
             this.email = email
             this.password = password
         }
-
-        return SupabaseClient.client.auth.currentSessionOrNull()
     }
 
     suspend fun logout() {
