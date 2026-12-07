@@ -19,14 +19,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Preserve updated Gradle configuration
+      - name: Preserve current app files
         run: |
           mkdir -p /tmp/meet-kenyans
           cp app/build.gradle.kts /tmp/meet-kenyans/build.gradle.kts
+          cp -a app/src /tmp/meet-kenyans/app-src
 
       - name: Extract Android project
         run: |
           unzip -q Meet-Kenyans-Android-Prototype-v1.zip -d /tmp/source
+
           SETTINGS_FILE="$(find /tmp/source -name settings.gradle.kts -print -quit)"
 
           if [ -z "$SETTINGS_FILE" ]; then
@@ -36,13 +38,12 @@ jobs:
 
           PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
 
-          if [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
-            echo "ERROR: app/build.gradle.kts not found"
-            exit 1
-          fi
-
           cp -a "$PROJECT_DIR"/. .
+
           cp /tmp/meet-kenyans/build.gradle.kts app/build.gradle.kts
+
+          rm -rf app/src
+          cp -a /tmp/meet-kenyans/app-src app/src
 
       - name: Set up Java
         uses: actions/setup-java@v4
