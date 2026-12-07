@@ -19,6 +19,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Preserve updated Gradle configuration
+        run: |
+          mkdir -p /tmp/meet-kenyans
+          cp app/build.gradle.kts /tmp/meet-kenyans/build.gradle.kts
+
       - name: Extract Android project
         run: |
           unzip -q Meet-Kenyans-Android-Prototype-v1.zip -d /tmp/source
@@ -37,51 +42,7 @@ jobs:
           fi
 
           cp -a "$PROJECT_DIR"/. .
-
-      - name: Fix Java and Kotlin compatibility
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-
-          path = Path("app/build.gradle.kts")
-          content = path.read_text()
-
-          start = content.find("android {")
-          if start == -1:
-              raise SystemExit("ERROR: Android block not found")
-
-          opening = content.find("{", start)
-          depth = 0
-          closing = -1
-
-          for i in range(opening, len(content)):
-              if content[i] == "{":
-                  depth += 1
-              elif content[i] == "}":
-                  depth -= 1
-                  if depth == 0:
-                      closing = i
-                      break
-
-          if closing == -1:
-              raise SystemExit("ERROR: Android block is incomplete")
-
-          settings = """
-              compileOptions {
-                  sourceCompatibility = JavaVersion.VERSION_17
-                  targetCompatibility = JavaVersion.VERSION_17
-              }
-
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
-          """
-
-          content = content[:closing] + settings + content[closing:]
-          path.write_text(content)
-
-          print("Java and Kotlin targets set to JVM 17")
-          PY
+          cp /tmp/meet-kenyans/build.gradle.kts app/build.gradle.kts
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -103,6 +64,9 @@ jobs:
           gradle-version: '8.9'
 
       - name: Build APK
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: gradle --no-daemon assembleDebug
 
       - name: Upload APK
