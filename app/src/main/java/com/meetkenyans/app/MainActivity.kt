@@ -1,4 +1,6 @@
+
 package com.meetkenyans.app
+
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -51,7 +53,9 @@ private fun isValidPhoneNumber(number: String, region: String): Boolean {
     return try {
         val util = PhoneNumberUtil.getInstance()
         util.isValidNumber(util.parse(number, region))
-    } catch (_: Exception) { false }
+    } catch (_: Exception) {
+        false
+    }
 }
 
 private fun latestEligibleBirthDate(): Calendar =
@@ -105,6 +109,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MeetKenyansApp(authenticated: Boolean, onAuthenticated: () -> Unit) {
     var showWelcome by remember { mutableStateOf(!authenticated) }
+
     MaterialTheme(
         colorScheme = lightColorScheme(
             primary = Purple,
@@ -139,8 +144,13 @@ fun WelcomeScreen(onStart: () -> Unit) {
             Button(
                 onClick = onStart,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Purple)
-            ) { Text("Get started", fontWeight = FontWeight.Bold) }
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.White,
+                    contentColor = Purple
+                )
+            ) {
+                Text("Get started", fontWeight = FontWeight.Bold)
+            }
             Spacer(Modifier.height(18.dp))
             Text("For adults aged 18 and above", color = Color.White, fontSize = 13.sp)
         }
@@ -156,6 +166,7 @@ fun CountryPickerField(
     onSelected: (CountryInfo) -> Unit
 ) {
     var showDialog by remember { mutableStateOf(false) }
+
     Box(Modifier.fillMaxWidth()) {
         OutlinedTextField(
             value = selectedCountry?.let {
@@ -170,11 +181,15 @@ fun CountryPickerField(
         )
         Box(Modifier.matchParentSize().clickable { showDialog = true })
     }
+
     if (showDialog) {
         CountryPickerDialog(
             label, countries, showCallingCode,
             onDismiss = { showDialog = false },
-            onSelected = { onSelected(it); showDialog = false }
+            onSelected = {
+                onSelected(it)
+                showDialog = false
+            }
         )
     }
 }
@@ -188,6 +203,7 @@ fun CountryPickerDialog(
     onSelected: (CountryInfo) -> Unit
 ) {
     var search by remember { mutableStateOf("") }
+
     val filtered = remember(search, countries) {
         countries.filter {
             it.name.contains(search, true) ||
@@ -195,22 +211,26 @@ fun CountryPickerDialog(
                 it.callingCode.contains(search)
         }
     }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Select $label") },
         text = {
             Column {
                 OutlinedTextField(
-                    value = search, onValueChange = { search = it },
+                    value = search,
+                    onValueChange = { search = it },
                     label = { Text("Search countries") },
-                    singleLine = true, modifier = Modifier.fillMaxWidth()
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(10.dp))
                 LazyColumn(Modifier.heightIn(max = 380.dp)) {
                     items(filtered) { country ->
                         Text(
                             if (showCallingCode) "${country.name} (${country.callingCode})" else country.name,
-                            Modifier.fillMaxWidth().clickable { onSelected(country) }
+                            Modifier.fillMaxWidth()
+                                .clickable { onSelected(country) }
                                 .padding(vertical = 12.dp, horizontal = 8.dp),
                             color = Ink
                         )
@@ -218,11 +238,17 @@ fun CountryPickerDialog(
                     }
                 }
                 if (filtered.isEmpty()) {
-                    Text("No matching country found.", Modifier.padding(12.dp), color = Color.Gray)
+                    Text(
+                        "No matching country found.",
+                        Modifier.padding(12.dp),
+                        color = Color.Gray
+                    )
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
     )
 }
 
@@ -231,6 +257,7 @@ fun CountryPickerDialog(
 fun AccountScreen(onAuthenticated: () -> Unit) {
     val scope = rememberCoroutineScope()
     val countries = remember { getInternationalCountries() }
+
     var isRegister by remember { mutableStateOf(true) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -246,10 +273,12 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
     val latestBirthDate = remember { latestEligibleBirthDate() }
     val latestBirthMillis = latestBirthDate.timeInMillis
     val latestBirthYear = latestBirthDate.get(Calendar.YEAR)
+
     val datePickerState = rememberDatePickerState(
         yearRange = 1900..latestBirthYear,
         selectableDates = object : SelectableDates {
-            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= latestBirthMillis
+            override fun isSelectableDate(utcTimeMillis: Long) =
+                utcTimeMillis <= latestBirthMillis
         }
     )
 
@@ -259,125 +288,208 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
             confirmButton = {
                 TextButton(
                     onClick = {
-                        datePickerState.selectedDateMillis?.let { dateOfBirth = formatBirthDate(it) }
+                        datePickerState.selectedDateMillis?.let {
+                            dateOfBirth = formatBirthDate(it)
+                        }
                         showDatePicker = false
                     },
                     enabled = datePickerState.selectedDateMillis != null
-                ) { Text("Confirm") }
+                ) {
+                    Text("Confirm")
+                }
             },
-            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } }
-        ) { DatePicker(state = datePickerState) }
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("Cancel")
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
     }
 
     Column(
-        Modifier.fillMaxSize().background(Soft).verticalScroll(rememberScrollState()).padding(22.dp),
+        Modifier.fillMaxSize().background(Soft)
+            .verticalScroll(rememberScrollState()).padding(22.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Spacer(Modifier.height(22.dp))
         Text("♥", fontSize = 48.sp, color = Pink)
         Text(
             if (isRegister) "Create your account" else "Welcome back",
-            fontSize = 27.sp, fontWeight = FontWeight.Bold, color = Ink
+            fontSize = 27.sp,
+            fontWeight = FontWeight.Bold,
+            color = Ink
         )
         Text("Meet. Connect. Discover.", color = Color.Gray)
-        Text("Connection check: ${SupabaseClient.configurationSummary}", color = Color.Gray, fontSize = 11.sp)
+        Text(
+            "Connection check: ${SupabaseClient.configurationSummary}",
+            color = Color.Gray,
+            fontSize = 11.sp
+        )
         Spacer(Modifier.height(22.dp))
 
         OutlinedTextField(
-            email, { email = it }, label = { Text("Email address") },
-            modifier = Modifier.fillMaxWidth(), singleLine = true,
+            email, { email = it },
+            label = { Text("Email address") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
         )
+
         OutlinedTextField(
-            password, { password = it }, label = { Text("Password") },
+            password, { password = it },
+            label = { Text("Password") },
             visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth(), singleLine = true
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
         )
 
         if (isRegister) {
             Spacer(Modifier.height(8.dp))
+
             OutlinedTextField(
-                dateOfBirth, {}, readOnly = true, label = { Text("Date of birth") },
+                dateOfBirth, {},
+                readOnly = true,
+                label = { Text("Date of birth") },
                 placeholder = { Text("Choose your date of birth") },
-                trailingIcon = { TextButton(onClick = { showDatePicker = true }) { Text("Calendar") } },
-                modifier = Modifier.fillMaxWidth(), singleLine = true
+                trailingIcon = {
+                    TextButton(onClick = { showDatePicker = true }) {
+                        Text("Calendar")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
             )
-            TextButton(onClick = { showDatePicker = true }, modifier = Modifier.align(Alignment.Start)) {
+
+            TextButton(
+                onClick = { showDatePicker = true },
+                modifier = Modifier.align(Alignment.Start)
+            ) {
                 Text("Choose date from calendar")
             }
+
             Text("You must be at least 18 years old.", color = Color.Gray, fontSize = 12.sp)
             Spacer(Modifier.height(12.dp))
+
             Text("Gender", Modifier.fillMaxWidth(), fontWeight = FontWeight.SemiBold)
+
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 listOf("Male", "Female", "Prefer not to say").forEach { option ->
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = gender == option, onClick = { gender = option })
+                    Row(
+                        Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = gender == option,
+                            onClick = { gender = option }
+                        )
                         Text(option, fontSize = 11.sp)
                     }
                 }
             }
+
             Spacer(Modifier.height(12.dp))
-            CountryPickerField("Nationality", nationality, countries, onSelected = { nationality = it })
-            Spacer(Modifier.height(10.dp))
+
             CountryPickerField(
-                "Current country of residence", residenceCountry, countries,
+                "Nationality", nationality, countries,
+                onSelected = { nationality = it }
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            CountryPickerField(
+                "Current country of residence",
+                residenceCountry,
+                countries,
                 onSelected = { residenceCountry = it }
             )
+
             Spacer(Modifier.height(18.dp))
             Text("Phone number", Modifier.fillMaxWidth(), fontWeight = FontWeight.SemiBold)
+
             OutlinedTextField(
-                value = residenceCountry?.callingCode ?: "", onValueChange = {}, readOnly = true,
+                value = residenceCountry?.callingCode ?: "",
+                onValueChange = {},
+                readOnly = true,
                 label = { Text("Country calling code (automatic)") },
                 placeholder = { Text("Select your country of residence first") },
-                modifier = Modifier.fillMaxWidth(), singleLine = true
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
             )
+
             Spacer(Modifier.height(8.dp))
+
             OutlinedTextField(
                 phoneNumber,
-                { phoneNumber = it.filter { ch -> ch.isDigit() || ch.isWhitespace() } },
-                label = { Text("Phone number") }, placeholder = { Text("Enter your phone number") },
-                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                {
+                    phoneNumber = it.filter { ch ->
+                        ch.isDigit() || ch.isWhitespace()
+                    }
+                },
+                label = { Text("Phone number") },
+                placeholder = { Text("Enter your phone number") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
             )
+
             Text(
                 "The calling code follows your current country of residence automatically. Enter your number without the country calling code.",
-                color = Color.Gray, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp)
+                color = Color.Gray,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(top = 5.dp)
             )
         }
 
         if (message.isNotBlank()) {
             Text(
                 message,
-                color = if (message.startsWith("Error:") ||
+                color = if (
+                    message.startsWith("Error:") ||
                     message.startsWith("Configuration error:") ||
-                    message.startsWith("App initialization error:")) Color.Red else Purple,
+                    message.startsWith("App initialization error:")
+                ) Color.Red else Purple,
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
             )
         }
+
         Spacer(Modifier.height(18.dp))
+
         Button(
             onClick = {
                 if (email.isBlank() || password.length < 6) {
                     message = "Enter a valid email and a password of at least 6 characters."
                 } else if (isRegister && (
-                    dateOfBirth.isBlank() || nationality == null ||
-                        residenceCountry == null || phoneNumber.isBlank()
+                    dateOfBirth.isBlank() ||
+                    nationality == null ||
+                    residenceCountry == null ||
+                    phoneNumber.isBlank()
                 )) {
                     message = "Complete all fields and select your nationality and country of residence."
-                } else if (isRegister && !isValidPhoneNumber(phoneNumber.trim(), residenceCountry!!.code)) {
+                } else if (
+                    isRegister &&
+                    !isValidPhoneNumber(phoneNumber.trim(), residenceCountry!!.code)
+                ) {
                     message = "Enter a valid phone number for your selected country of residence."
                 } else if (SupabaseClient.configurationProblem() != null) {
                     message = "Configuration error: ${SupabaseClient.configurationProblem()}"
                 } else {
                     busy = true
                     message = ""
+
                     scope.launch {
                         try {
                             if (isRegister) {
                                 AuthRepository.register(
-                                    email.trim(), password, dateOfBirth, gender,
-                                    nationality!!.name, residenceCountry!!.name,
-                                    residenceCountry!!.callingCode, phoneNumber.trim()
+                                    email.trim(),
+                                    password,
+                                    dateOfBirth,
+                                    gender,
+                                    nationality!!.name,
+                                    residenceCountry!!.name,
+                                    residenceCountry!!.callingCode,
+                                    phoneNumber.trim()
                                 )
                                 message = "Registration submitted. Check your email for a confirmation link before signing in."
                             } else {
@@ -394,13 +506,25 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                     }
                 }
             },
-            enabled = !busy, modifier = Modifier.fillMaxWidth()
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Text(if (busy) "Please wait..." else if (isRegister) "Create account" else "Sign in")
+            Text(
+                if (busy) "Please wait..."
+                else if (isRegister) "Create account" else "Sign in"
+            )
         }
-        TextButton(onClick = { isRegister = !isRegister; message = "" }) {
-            Text(if (isRegister) "Already have an account? Sign in" else "New here? Create an account")
+
+        TextButton(onClick = {
+            isRegister = !isRegister
+            message = ""
+        }) {
+            Text(
+                if (isRegister) "Already have an account? Sign in"
+                else "New here? Create an account"
+            )
         }
+
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -415,6 +539,7 @@ fun MainAppScreen() {
             onSkip = { page = "home" },
             onNext = { page = "document_choice" }
         )
+
         "document_choice" -> IdentityDocumentChoiceScreen(
             onBack = { page = "verification_intro" },
             onContinue = {
@@ -422,15 +547,24 @@ fun MainAppScreen() {
                 page = "document_confirmation"
             }
         )
+
         "document_confirmation" -> IdentityDocumentConfirmationScreen(
             selectedDocument = chosenDocument,
             onBack = { page = "document_choice" },
             onDone = { page = "home" }
         )
+
         "profile" -> ProfileScreen(
             onVerify = { page = "verification_intro" },
-            onHome = { page = "home" }
+            onHome = { page = "home" },
+            onEditProfile = { page = "profile_setup" }
         )
+
+        "profile_setup" -> ProfileSetupScreen(
+            onSaved = { page = "profile" },
+            onBack = { page = "profile" }
+        )
+
         else -> MainHomeScreen(
             onOpenProfile = { page = "profile" },
             onVerify = { page = "verification_intro" }
@@ -447,7 +581,12 @@ fun OptionalVerificationIntro(onSkip: () -> Unit, onNext: () -> Unit) {
         Spacer(Modifier.weight(1f))
         Text("♥", fontSize = 64.sp, color = Pink)
         Spacer(Modifier.height(22.dp))
-        Text("Verify your identity", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Text(
+            "Verify your identity",
+            fontSize = 27.sp,
+            fontWeight = FontWeight.Bold,
+            color = Ink
+        )
         Spacer(Modifier.height(12.dp))
         Text(
             "Identity verification is optional. Verified members receive a verification tick on their profile, helping others recognise that their identity has been checked.",
@@ -456,7 +595,8 @@ fun OptionalVerificationIntro(onSkip: () -> Unit, onNext: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         Text(
             "You can skip now and verify later from your profile. You will not receive a verification tick until the verification process is successfully completed.",
-            color = Color.Gray, fontSize = 13.sp
+            color = Color.Gray,
+            fontSize = 13.sp
         )
         Spacer(Modifier.weight(1f))
         Row(
@@ -471,28 +611,51 @@ fun OptionalVerificationIntro(onSkip: () -> Unit, onNext: () -> Unit) {
 }
 
 @Composable
-fun IdentityDocumentChoiceScreen(onBack: () -> Unit, onContinue: (String) -> Unit) {
+fun IdentityDocumentChoiceScreen(
+    onBack: () -> Unit,
+    onContinue: (String) -> Unit
+) {
     var selectedDocument by remember { mutableStateOf("National ID") }
 
     Column(
-        Modifier.fillMaxSize().background(Soft).verticalScroll(rememberScrollState()).padding(24.dp)
+        Modifier.fillMaxSize().background(Soft)
+            .verticalScroll(rememberScrollState()).padding(24.dp)
     ) {
         TextButton(onClick = onBack) { Text("Back") }
         Spacer(Modifier.height(18.dp))
-        Text("Choose an identity document", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Text(
+            "Choose an identity document",
+            fontSize = 25.sp,
+            fontWeight = FontWeight.Bold,
+            color = Ink
+        )
         Spacer(Modifier.height(10.dp))
-        Text("Select the document you want to use. Available document types may depend on your country.", color = Color.DarkGray)
+        Text(
+            "Select the document you want to use. Available document types may depend on your country.",
+            color = Color.DarkGray
+        )
         Spacer(Modifier.height(18.dp))
 
         listOf("National ID", "Passport", "Driving Licence").forEach { option ->
             Card(
-                Modifier.fillMaxWidth().padding(vertical = 5.dp).clickable { selectedDocument = option },
+                Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                    .clickable { selectedDocument = option },
                 colors = CardDefaults.cardColors(
-                    containerColor = if (selectedDocument == option) Color(0xFFF0E4FA) else Color.White
+                    containerColor = if (selectedDocument == option) {
+                        Color(0xFFF0E4FA)
+                    } else {
+                        Color.White
+                    }
                 )
             ) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = selectedDocument == option, onClick = { selectedDocument = option })
+                Row(
+                    Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(
+                        selected = selectedDocument == option,
+                        onClick = { selectedDocument = option }
+                    )
                     Spacer(Modifier.width(10.dp))
                     Text(option, color = Ink, fontWeight = FontWeight.Medium)
                 }
@@ -502,7 +665,8 @@ fun IdentityDocumentChoiceScreen(onBack: () -> Unit, onContinue: (String) -> Uni
         Spacer(Modifier.height(18.dp))
         Text(
             "Secure document upload and selfie checks will be enabled after the identity verification provider is connected. No document is being collected on this screen yet.",
-            color = Color.Gray, fontSize = 13.sp
+            color = Color.Gray,
+            fontSize = 13.sp
         )
         Spacer(Modifier.height(22.dp))
         Button(
@@ -528,11 +692,25 @@ fun IdentityDocumentConfirmationScreen(
             Text("Back")
         }
         Spacer(Modifier.height(34.dp))
-        Text("Identity verification", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Text(
+            "Identity verification",
+            fontSize = 26.sp,
+            fontWeight = FontWeight.Bold,
+            color = Ink
+        )
         Spacer(Modifier.height(18.dp))
-        Text("Your document selection is ready", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+        Text(
+            "Your document selection is ready",
+            fontSize = 19.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Ink
+        )
         Spacer(Modifier.height(14.dp))
-        Text("Selected document: $selectedDocument", fontWeight = FontWeight.Bold, color = Purple)
+        Text(
+            "Selected document: $selectedDocument",
+            fontWeight = FontWeight.Bold,
+            color = Purple
+        )
         Spacer(Modifier.height(18.dp))
         Text(
             "The next step will be secure document capture and a selfie check.",
@@ -541,7 +719,8 @@ fun IdentityDocumentConfirmationScreen(
         Spacer(Modifier.height(18.dp))
         Text(
             "Document upload is not available yet. Meet Kenyans has not collected or stored any identity document. This step will be activated after our verification provider is connected.",
-            color = Color.Gray, fontSize = 13.sp
+            color = Color.Gray,
+            fontSize = 13.sp
         )
         Spacer(Modifier.weight(1f))
         Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) {
@@ -561,9 +740,17 @@ fun MainHomeScreen(onOpenProfile: () -> Unit, onVerify: () -> Unit) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Meet Kenyans", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Purple)
-            TextButton(onClick = onOpenProfile) { Text("Profile") }
+            Text(
+                "Meet Kenyans",
+                fontSize = 25.sp,
+                fontWeight = FontWeight.Bold,
+                color = Purple
+            )
+            TextButton(onClick = onOpenProfile) {
+                Text("Profile")
+            }
         }
+
         Spacer(Modifier.height(36.dp))
         Text("Welcome to Meet Kenyans", fontSize = 23.sp, color = Ink)
         Spacer(Modifier.height(12.dp))
@@ -572,23 +759,69 @@ fun MainHomeScreen(onOpenProfile: () -> Unit, onVerify: () -> Unit) {
             color = Color.DarkGray
         )
         Spacer(Modifier.height(22.dp))
-        Button(onClick = onVerify, modifier = Modifier.fillMaxWidth()) { Text("Verify my identity") }
+        Button(onClick = onVerify, modifier = Modifier.fillMaxWidth()) {
+            Text("Verify my identity")
+        }
         Spacer(Modifier.height(12.dp))
-        Text("More Meet Kenyans features will be added here as development continues.", color = Color.Gray, fontSize = 13.sp)
+        Text(
+            "More Meet Kenyans features will be added here as development continues.",
+            color = Color.Gray,
+            fontSize = 13.sp
+        )
     }
 }
 
 @Composable
-fun ProfileScreen(onVerify: () -> Unit, onHome: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Soft).padding(24.dp)) {
-        TextButton(onClick = onHome) { Text("Back to home") }
+fun ProfileScreen(
+    onVerify: () -> Unit,
+    onHome: () -> Unit,
+    onEditProfile: () -> Unit
+) {
+    Column(
+        Modifier.fillMaxSize().background(Soft).padding(24.dp)
+    ) {
+        TextButton(onClick = onHome) {
+            Text("Back to home")
+        }
+
         Spacer(Modifier.height(18.dp))
-        Text("My profile", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Text(
+            "My profile",
+            fontSize = 27.sp,
+            fontWeight = FontWeight.Bold,
+            color = Ink
+        )
+
         Spacer(Modifier.height(22.dp))
+
+        Text("Your profile details", fontWeight = FontWeight.SemiBold, color = Ink)
+        Text(
+            "Set up your username, bio and preferences.",
+            color = Color.Gray
+        )
+
+        Spacer(Modifier.height(14.dp))
+
+        Button(
+            onClick = onEditProfile,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Set up / Edit profile")
+        }
+
+        Spacer(Modifier.height(28.dp))
+
         Text("Identity verification", fontWeight = FontWeight.SemiBold, color = Ink)
         Text("Not verified", color = Color.Gray)
+
         Spacer(Modifier.height(14.dp))
-        Button(onClick = onVerify, modifier = Modifier.fillMaxWidth()) { Text("Verify my identity") }
+
+        Button(
+            onClick = onVerify,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Verify my identity")
+        }
     }
 }
 
@@ -605,6 +838,7 @@ fun ProfileScreen(onVerify: () -> Unit, onHome: () -> Unit) {
 @Composable
 fun MemberBadge(isPremium: Boolean, isVerified: Boolean) {
     val tickCount = if (isPremium) 2 else if (isVerified) 1 else 0
+
     if (tickCount > 0) {
         Text(
             text = if (tickCount == 2) "✓✓" else "✓",
