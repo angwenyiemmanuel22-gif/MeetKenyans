@@ -6,9 +6,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,10 +21,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jan.supabase.auth.handleDeeplinks
+import com.google.i18n.phonenumbers.PhoneNumberUtil
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -30,6 +37,34 @@ private val Purple = Color(0xFF6728A5)
 private val Pink = Color(0xFFFF4F91)
 private val Ink = Color(0xFF241B2F)
 private val Soft = Color(0xFFFFF5FA)
+
+data class CountryInfo(
+    val code: String,
+    val name: String,
+    val callingCode: String
+)
+
+private fun getInternationalCountries(): List<CountryInfo> {
+    val phoneUtil = PhoneNumberUtil.getInstance()
+
+    return Locale.getISOCountries()
+        .mapNotNull { code ->
+            val name = Locale("", code).displayCountry
+            val callingCode = phoneUtil.getCountryCodeForRegion(code)
+
+            if (name.isBlank() || callingCode <= 0) {
+                null
+            } else {
+                CountryInfo(
+                    code = code,
+                    name = name,
+                    callingCode = "+$callingCode"
+                )
+            }
+        }
+        .distinctBy { it.code }
+        .sortedBy { it.name.lowercase(Locale.ROOT) }
+}
 
 private fun latestEligibleBirthDate(): Calendar {
     return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
@@ -173,18 +208,148 @@ fun WelcomeScreen(onStart: () -> Unit) {
     }
 }
 
+@Composable
+fun CountryPickerField(
+    label: String,
+    selectedCountry: CountryInfo?,
+    countries: List<CountryInfo>,
+    showCallingCode: Boolean = false,
+    onSelected: (CountryInfo) -> Unit
+) {
+    var showDialog by remember { mutableStateOf(false) }
+
+    OutlinedTextField(
+        value = selectedCountry?.let {
+            if (showCallingCode) {
+                "${it.name} (${it.callingCode})"
+            } else {
+                it.name
+            }
+        } ?: "",
+        onValueChange = {},
+        readOnly = true,
+        label = { Text(label) },
+        placeholder = { Text("Choose a country") },
+        trailingIcon = {
+            Text("▼", color = Purple)
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { showDialog = true },
+        enabled = true
+    )
+
+    if (showDialog) {
+        CountryPickerDialog(
+            label = label,
+            countries = countries,
+            showCallingCode = showCallingCode,
+            onDismiss = { showDialog = false },
+            onSelected = {
+                onSelected(it)
+                showDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+fun CountryPickerDialog(
+    label: String,
+    countries: List<CountryInfo>,
+    showCallingCode: Boolean,
+    onDismiss: () -> Unit,
+    onSelected: (CountryInfo) -> Unit
+) {
+    var search by remember { mutableStateOf("") }
+
+    val filteredCountries = remember(search, countries) {
+        countries.filter {
+            it.name.contains(search, ignoreCase = true) ||
+                it.code.contains(search, ignoreCase = true) ||
+                it.callingCode.contains(search)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text("Select $label")
+        },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    label = { Text("Search countries") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(Modifier.height(10.dp))
+
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 380.dp)
+                ) {
+                    items(filteredCountries) { country ->
+                        val displayName = if (showCallingCode) {
+                            "${country.name} (${country.callingCode})"
+                        } else {
+                            country.name
+                        }
+
+                        Text(
+                            text = displayName,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onSelected(country)
+                                }
+                                .padding(vertical = 12.dp, horizontal = 8.dp),
+                            color = Ink
+                        )
+
+                        HorizontalDivider()
+                    }
+                }
+
+                if (filteredCountries.isEmpty()) {
+                    Text(
+                        "No matching country found.",
+                        modifier = Modifier.padding(12.dp),
+                        color = Color.Gray
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountScreen(onAuthenticated: () -> Unit) {
     val scope = rememberCoroutineScope()
+
+    val countries = remember {
+        getInternationalCountries()
+    }
 
     var isRegister by remember { mutableStateOf(true) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var dateOfBirth by remember { mutableStateOf("") }
     var gender by remember { mutableStateOf("Male") }
-    var nationality by remember { mutableStateOf("Kenyan") }
-    var residenceCountry by remember { mutableStateOf("Kenya") }
+
+    var nationality by remember { mutableStateOf<CountryInfo?>(null) }
+    var residenceCountry by remember { mutableStateOf<CountryInfo?>(null) }
+    var phoneCountry by remember { mutableStateOf<CountryInfo?>(null) }
+    var phoneNumber by remember { mutableStateOf("") }
+
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
@@ -237,13 +402,16 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Spacer(Modifier.height(22.dp))
+
         Text("♥", fontSize = 48.sp, color = Pink)
+
         Text(
             if (isRegister) "Create your account" else "Welcome back",
             fontSize = 27.sp,
             fontWeight = FontWeight.Bold,
             color = Ink
         )
+
         Text("Meet. Connect. Discover.", color = Color.Gray)
 
         Text(
@@ -259,7 +427,10 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
             onValueChange = { email = it },
             label = { Text("Email address") },
             modifier = Modifier.fillMaxWidth(),
-            singleLine = true
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Email
+            )
         )
 
         OutlinedTextField(
@@ -302,11 +473,11 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                 fontSize = 12.sp
             )
 
+            Spacer(Modifier.height(12.dp))
+
             Text(
                 "Gender",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp),
+                modifier = Modifier.fillMaxWidth(),
                 fontWeight = FontWeight.SemiBold
             )
 
@@ -328,20 +499,63 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                 }
             }
 
-            OutlinedTextField(
-                value = nationality,
-                onValueChange = { nationality = it },
-                label = { Text("Nationality") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+            Spacer(Modifier.height(12.dp))
+
+            CountryPickerField(
+                label = "Nationality",
+                selectedCountry = nationality,
+                countries = countries,
+                onSelected = { nationality = it }
             )
 
-            OutlinedTextField(
-                value = residenceCountry,
-                onValueChange = { residenceCountry = it },
-                label = { Text("Current country of residence") },
+            Spacer(Modifier.height(10.dp))
+
+            CountryPickerField(
+                label = "Current country of residence",
+                selectedCountry = residenceCountry,
+                countries = countries,
+                onSelected = { residenceCountry = it }
+            )
+
+            Spacer(Modifier.height(18.dp))
+
+            Text(
+                "Phone number",
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+                fontWeight = FontWeight.SemiBold
+            )
+
+            CountryPickerField(
+                label = "Country calling code",
+                selectedCountry = phoneCountry,
+                countries = countries,
+                showCallingCode = true,
+                onSelected = { phoneCountry = it }
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            OutlinedTextField(
+                value = phoneNumber,
+                onValueChange = {
+                    phoneNumber = it.filter { character ->
+                        character.isDigit() || character.isWhitespace()
+                    }
+                },
+                label = { Text("Phone number") },
+                placeholder = { Text("Enter your phone number") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Phone
+                )
+            )
+
+            Text(
+                "Choose your own country and calling code. Do not include the country code again in the phone number.",
+                color = Color.Gray,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(top = 5.dp)
             )
         }
 
@@ -369,11 +583,13 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                     isRegister &&
                     (
                         dateOfBirth.isBlank() ||
-                        nationality.isBlank() ||
-                        residenceCountry.isBlank()
+                        nationality == null ||
+                        residenceCountry == null ||
+                        phoneCountry == null ||
+                        phoneNumber.isBlank()
                     )
                 ) {
-                    message = "Complete all profile fields and choose your date of birth."
+                    message = "Complete all fields and select your countries and calling code."
                 } else if (SupabaseClient.configurationProblem() != null) {
                     message = "Configuration error: ${SupabaseClient.configurationProblem()}"
                 } else {
@@ -388,9 +604,12 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                                     password,
                                     dateOfBirth,
                                     gender,
-                                    nationality.trim(),
-                                    residenceCountry.trim()
+                                    nationality!!.name,
+                                    residenceCountry!!.name,
+                                    phoneCountry!!.callingCode,
+                                    phoneNumber.trim()
                                 )
+
                                 message = "Registration submitted. Check your email for a confirmation link before signing in."
                             } else {
                                 AuthRepository.login(email.trim(), password)
@@ -443,19 +662,25 @@ fun VerificationPendingScreen() {
         verticalArrangement = Arrangement.Center
     ) {
         Text("♥", fontSize = 64.sp, color = Pink)
+
         Spacer(Modifier.height(18.dp))
+
         Text(
             "Account signed in",
             fontSize = 25.sp,
             fontWeight = FontWeight.Bold,
             color = Ink
         )
+
         Spacer(Modifier.height(10.dp))
+
         Text(
             "Identity verification is required before you can use Discover, Likes or Chats. Identity verification has not been connected yet. Your account is not verified.",
             color = Color.DarkGray
         )
+
         Spacer(Modifier.height(18.dp))
+
         Text(
             "Meet Kenyans",
             color = Purple,
