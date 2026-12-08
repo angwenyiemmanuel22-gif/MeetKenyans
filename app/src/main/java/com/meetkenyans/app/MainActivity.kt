@@ -1,5 +1,7 @@
+
 package com.meetkenyans.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.jan.supabase.auth.handleDeeplinks
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -45,16 +48,61 @@ private fun formatBirthDate(millis: Long): String {
 }
 
 class MainActivity : ComponentActivity() {
+
+    private val authenticationComplete = mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MeetKenyansApp() }
+
+        processAuthenticationLink(intent)
+
+        setContent {
+            MeetKenyansApp(
+                authenticated = authenticationComplete.value,
+                onAuthenticated = {
+                    authenticationComplete.value = true
+                }
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        processAuthenticationLink(intent)
+    }
+
+    private fun processAuthenticationLink(intent: Intent) {
+        if (intent.data == null) return
+
+        try {
+            SupabaseClient.client.handleDeeplinks(intent) {
+                runOnUiThread {
+                    authenticationComplete.value = true
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.e(
+                "MeetKenyans",
+                "Authentication link processing failed",
+                e
+            )
+        } catch (e: LinkageError) {
+            android.util.Log.e(
+                "MeetKenyans",
+                "Authentication library error",
+                e
+            )
+        }
     }
 }
 
 @Composable
-fun MeetKenyansApp() {
-    var showWelcome by remember { mutableStateOf(true) }
-    var authenticated by remember { mutableStateOf(false) }
+fun MeetKenyansApp(
+    authenticated: Boolean,
+    onAuthenticated: () -> Unit
+) {
+    var showWelcome by remember { mutableStateOf(!authenticated) }
 
     MaterialTheme(
         colorScheme = lightColorScheme(
@@ -65,9 +113,13 @@ fun MeetKenyansApp() {
         )
     ) {
         when {
-            showWelcome -> WelcomeScreen { showWelcome = false }
             authenticated -> VerificationPendingScreen()
-            else -> AccountScreen(onAuthenticated = { authenticated = true })
+            showWelcome -> WelcomeScreen {
+                showWelcome = false
+            }
+            else -> AccountScreen(
+                onAuthenticated = onAuthenticated
+            )
         }
     }
 }
@@ -78,7 +130,9 @@ fun WelcomeScreen(onStart: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(listOf(Purple, Color(0xFF9A3BB5), Pink))
+                Brush.verticalGradient(
+                    listOf(Purple, Color(0xFF9A3BB5), Pink)
+                )
             )
             .padding(28.dp),
         contentAlignment = Alignment.Center
@@ -93,7 +147,11 @@ fun WelcomeScreen(onStart: () -> Unit) {
                 color = Color.White
             )
             Spacer(Modifier.height(10.dp))
-            Text("Meet. Connect. Discover.", fontSize = 17.sp, color = Color.White)
+            Text(
+                "Meet. Connect. Discover.",
+                fontSize = 17.sp,
+                color = Color.White
+            )
             Spacer(Modifier.height(45.dp))
             Button(
                 onClick = onStart,
@@ -106,7 +164,11 @@ fun WelcomeScreen(onStart: () -> Unit) {
                 Text("Get started", fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(18.dp))
-            Text("For adults aged 18 and above", color = Color.White, fontSize = 13.sp)
+            Text(
+                "For adults aged 18 and above",
+                color = Color.White,
+                fontSize = 13.sp
+            )
         }
     }
 }
@@ -394,6 +456,10 @@ fun VerificationPendingScreen() {
             color = Color.DarkGray
         )
         Spacer(Modifier.height(18.dp))
-        Text("Meet Kenyans", color = Purple, fontWeight = FontWeight.Bold)
+        Text(
+            "Meet Kenyans",
+            color = Purple,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
