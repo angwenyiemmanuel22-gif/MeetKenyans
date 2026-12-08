@@ -408,13 +408,24 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
 @Composable
 fun MainAppScreen() {
     var page by remember { mutableStateOf("verification_intro") }
+    var chosenDocument by remember { mutableStateOf("National ID") }
+
     when (page) {
         "verification_intro" -> OptionalVerificationIntro(
             onSkip = { page = "home" },
             onNext = { page = "document_choice" }
         )
         "document_choice" -> IdentityDocumentChoiceScreen(
-            onBack = { page = "verification_intro" }
+            onBack = { page = "verification_intro" },
+            onContinue = {
+                chosenDocument = it
+                page = "document_confirmation"
+            }
+        )
+        "document_confirmation" -> IdentityDocumentConfirmationScreen(
+            selectedDocument = chosenDocument,
+            onBack = { page = "document_choice" },
+            onDone = { page = "home" }
         )
         "profile" -> ProfileScreen(
             onVerify = { page = "verification_intro" },
@@ -460,8 +471,9 @@ fun OptionalVerificationIntro(onSkip: () -> Unit, onNext: () -> Unit) {
 }
 
 @Composable
-fun IdentityDocumentChoiceScreen(onBack: () -> Unit) {
+fun IdentityDocumentChoiceScreen(onBack: () -> Unit, onContinue: (String) -> Unit) {
     var selectedDocument by remember { mutableStateOf("National ID") }
+
     Column(
         Modifier.fillMaxSize().background(Soft).verticalScroll(rememberScrollState()).padding(24.dp)
     ) {
@@ -471,6 +483,7 @@ fun IdentityDocumentChoiceScreen(onBack: () -> Unit) {
         Spacer(Modifier.height(10.dp))
         Text("Select the document you want to use. Available document types may depend on your country.", color = Color.DarkGray)
         Spacer(Modifier.height(18.dp))
+
         listOf("National ID", "Passport", "Driving Licence").forEach { option ->
             Card(
                 Modifier.fillMaxWidth().padding(vertical = 5.dp).clickable { selectedDocument = option },
@@ -485,11 +498,55 @@ fun IdentityDocumentChoiceScreen(onBack: () -> Unit) {
                 }
             }
         }
+
         Spacer(Modifier.height(18.dp))
         Text(
             "Secure document upload and selfie checks will be enabled after the identity verification provider is connected. No document is being collected on this screen yet.",
             color = Color.Gray, fontSize = 13.sp
         )
+        Spacer(Modifier.height(22.dp))
+        Button(
+            onClick = { onContinue(selectedDocument) },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Continue")
+        }
+    }
+}
+
+@Composable
+fun IdentityDocumentConfirmationScreen(
+    selectedDocument: String,
+    onBack: () -> Unit,
+    onDone: () -> Unit
+) {
+    Column(
+        Modifier.fillMaxSize().background(Soft).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        TextButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
+            Text("Back")
+        }
+        Spacer(Modifier.height(34.dp))
+        Text("Identity verification", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Spacer(Modifier.height(18.dp))
+        Text("Your document selection is ready", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+        Spacer(Modifier.height(14.dp))
+        Text("Selected document: $selectedDocument", fontWeight = FontWeight.Bold, color = Purple)
+        Spacer(Modifier.height(18.dp))
+        Text(
+            "The next step will be secure document capture and a selfie check.",
+            color = Color.DarkGray
+        )
+        Spacer(Modifier.height(18.dp))
+        Text(
+            "Document upload is not available yet. Meet Kenyans has not collected or stored any identity document. This step will be activated after our verification provider is connected.",
+            color = Color.Gray, fontSize = 13.sp
+        )
+        Spacer(Modifier.weight(1f))
+        Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) {
+            Text("Finish")
+        }
     }
 }
 
