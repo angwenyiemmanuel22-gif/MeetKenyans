@@ -66,6 +66,16 @@ private fun getInternationalCountries(): List<CountryInfo> {
         .sortedBy { it.name.lowercase(Locale.ROOT) }
 }
 
+private fun isValidPhoneNumber(number: String, region: String): Boolean {
+    return try {
+        val phoneUtil = PhoneNumberUtil.getInstance()
+        val parsedNumber = phoneUtil.parse(number, region)
+        phoneUtil.isValidNumber(parsedNumber)
+    } catch (_: Exception) {
+        false
+    }
+}
+
 private fun latestEligibleBirthDate(): Calendar {
     return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
         add(Calendar.YEAR, -18)
@@ -174,20 +184,26 @@ fun WelcomeScreen(onStart: () -> Unit) {
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("♥", fontSize = 76.sp, color = Color.White)
+
             Spacer(Modifier.height(18.dp))
+
             Text(
                 "Meet Kenyans",
                 fontSize = 34.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White
             )
+
             Spacer(Modifier.height(10.dp))
+
             Text(
                 "Meet. Connect. Discover.",
                 fontSize = 17.sp,
                 color = Color.White
             )
+
             Spacer(Modifier.height(45.dp))
+
             Button(
                 onClick = onStart,
                 modifier = Modifier.fillMaxWidth(),
@@ -198,7 +214,9 @@ fun WelcomeScreen(onStart: () -> Unit) {
             ) {
                 Text("Get started", fontWeight = FontWeight.Bold)
             }
+
             Spacer(Modifier.height(18.dp))
+
             Text(
                 "For adults aged 18 and above",
                 color = Color.White,
@@ -218,26 +236,32 @@ fun CountryPickerField(
 ) {
     var showDialog by remember { mutableStateOf(false) }
 
-    OutlinedTextField(
-        value = selectedCountry?.let {
-            if (showCallingCode) {
-                "${it.name} (${it.callingCode})"
-            } else {
-                it.name
-            }
-        } ?: "",
-        onValueChange = {},
-        readOnly = true,
-        label = { Text(label) },
-        placeholder = { Text("Choose a country") },
-        trailingIcon = {
-            Text("▼", color = Purple)
-        },
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { showDialog = true },
-        enabled = true
-    )
+    Box(modifier = Modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = selectedCountry?.let {
+                if (showCallingCode) {
+                    "${it.name} (${it.callingCode})"
+                } else {
+                    it.name
+                }
+            } ?: "",
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            placeholder = { Text("Choose a country") },
+            trailingIcon = {
+                Text("▼", color = Purple)
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = true
+        )
+
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clickable { showDialog = true }
+        )
+    }
 
     if (showDialog) {
         CountryPickerDialog(
@@ -305,7 +329,10 @@ fun CountryPickerDialog(
                                 .clickable {
                                     onSelected(country)
                                 }
-                                .padding(vertical = 12.dp, horizontal = 8.dp),
+                                .padding(
+                                    vertical = 12.dp,
+                                    horizontal = 8.dp
+                                ),
                             color = Ink
                         )
 
@@ -347,7 +374,6 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
 
     var nationality by remember { mutableStateOf<CountryInfo?>(null) }
     var residenceCountry by remember { mutableStateOf<CountryInfo?>(null) }
-    var phoneCountry by remember { mutableStateOf<CountryInfo?>(null) }
     var phoneNumber by remember { mutableStateOf("") }
 
     var message by remember { mutableStateOf("") }
@@ -525,12 +551,16 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                 fontWeight = FontWeight.SemiBold
             )
 
-            CountryPickerField(
-                label = "Country calling code",
-                selectedCountry = phoneCountry,
-                countries = countries,
-                showCallingCode = true,
-                onSelected = { phoneCountry = it }
+            OutlinedTextField(
+                value = residenceCountry?.callingCode ?: "",
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Country calling code (automatic)") },
+                placeholder = {
+                    Text("Select your country of residence first")
+                },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
             )
 
             Spacer(Modifier.height(8.dp))
@@ -552,7 +582,7 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
             )
 
             Text(
-                "Choose your own country and calling code. Do not include the country code again in the phone number.",
+                "The calling code follows your current country of residence automatically. Enter your number without the country calling code.",
                 color = Color.Gray,
                 fontSize = 11.sp,
                 modifier = Modifier.padding(top = 5.dp)
@@ -585,11 +615,18 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                         dateOfBirth.isBlank() ||
                         nationality == null ||
                         residenceCountry == null ||
-                        phoneCountry == null ||
                         phoneNumber.isBlank()
                     )
                 ) {
-                    message = "Complete all fields and select your countries and calling code."
+                    message = "Complete all fields and select your nationality and country of residence."
+                } else if (
+                    isRegister &&
+                    !isValidPhoneNumber(
+                        phoneNumber.trim(),
+                        residenceCountry!!.code
+                    )
+                ) {
+                    message = "Enter a valid phone number for your selected country of residence."
                 } else if (SupabaseClient.configurationProblem() != null) {
                     message = "Configuration error: ${SupabaseClient.configurationProblem()}"
                 } else {
@@ -606,7 +643,7 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                                     gender,
                                     nationality!!.name,
                                     residenceCountry!!.name,
-                                    phoneCountry!!.callingCode,
+                                    residenceCountry!!.callingCode,
                                     phoneNumber.trim()
                                 )
 
