@@ -531,8 +531,64 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
 
 @Composable
 fun MainAppScreen() {
-    var page by remember { mutableStateOf("verification_intro") }
+    var page by remember { mutableStateOf<String?>(null) }
+    var checkError by remember { mutableStateOf<String?>(null) }
+    var retryKey by remember { mutableIntStateOf(0) }
     var chosenDocument by remember { mutableStateOf("National ID") }
+
+    LaunchedEffect(retryKey) {
+        page = null
+        checkError = null
+
+        try {
+            page = if (ProfileRepository.hasProfile()) {
+                "home"
+            } else {
+                "profile_setup"
+            }
+        } catch (e: Exception) {
+            checkError = e.message ?: "Could not check your profile."
+        }
+    }
+
+    if (checkError != null) {
+        Column(
+            Modifier.fillMaxSize().background(Soft).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                "Unable to load your profile",
+                fontSize = 23.sp,
+                fontWeight = FontWeight.Bold,
+                color = Ink
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                checkError ?: "Please check your connection and try again.",
+                color = Color.Gray
+            )
+            Spacer(Modifier.height(20.dp))
+            Button(onClick = { retryKey++ }) {
+                Text("Try again")
+            }
+        }
+        return
+    }
+
+    if (page == null) {
+        Box(
+            Modifier.fillMaxSize().background(Soft),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(color = Purple)
+                Spacer(Modifier.height(16.dp))
+                Text("Checking your profile...", color = Ink)
+            }
+        }
+        return
+    }
 
     when (page) {
         "verification_intro" -> OptionalVerificationIntro(
@@ -561,8 +617,10 @@ fun MainAppScreen() {
         )
 
         "profile_setup" -> ProfileSetupScreen(
-            onSaved = { page = "profile" },
-            onBack = { page = "profile" }
+            onSaved = { page = "verification_intro" },
+            onBack = {
+                page = if (ProfileRepository.hasProfile()) "profile" else "profile_setup"
+            }
         )
 
         else -> MainHomeScreen(
