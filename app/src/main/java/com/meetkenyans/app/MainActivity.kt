@@ -1,4 +1,3 @@
-
 package com.meetkenyans.app
 
 import android.os.Bundle
@@ -76,11 +75,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
                 color = Color.White
             )
             Spacer(Modifier.height(10.dp))
-            Text(
-                "Meet. Connect. Discover.",
-                fontSize = 17.sp,
-                color = Color.White
-            )
+            Text("Meet. Connect. Discover.", fontSize = 17.sp, color = Color.White)
             Spacer(Modifier.height(45.dp))
             Button(
                 onClick = onStart,
@@ -93,11 +88,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
                 Text("Get started", fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(18.dp))
-            Text(
-                "For adults aged 18 and above",
-                color = Color.White,
-                fontSize = 13.sp
-            )
+            Text("For adults aged 18 and above", color = Color.White, fontSize = 13.sp)
         }
     }
 }
@@ -133,6 +124,13 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
             color = Ink
         )
         Text("Meet. Connect. Discover.", color = Color.Gray)
+
+        Text(
+            "Connection check: ${SupabaseClient.configurationSummary}",
+            color = Color.Gray,
+            fontSize = 11.sp
+        )
+
         Spacer(Modifier.height(22.dp))
 
         OutlinedTextField(
@@ -216,7 +214,11 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
         if (message.isNotBlank()) {
             Text(
                 message,
-                color = if (message.startsWith("Error:")) Color.Red else Purple,
+                color = if (
+                    message.startsWith("Error:") ||
+                    message.startsWith("Configuration error:") ||
+                    message.startsWith("App initialization error:")
+                ) Color.Red else Purple,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 12.dp)
@@ -239,6 +241,8 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                     )
                 ) {
                     message = "Complete all profile fields. Use YYYY-MM-DD for date of birth."
+                } else if (SupabaseClient.configurationProblem() != null) {
+                    message = "Configuration error: ${SupabaseClient.configurationProblem()}"
                 } else {
                     busy = true
                     message = ""
@@ -259,6 +263,8 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                                 AuthRepository.login(email.trim(), password)
                                 onAuthenticated()
                             }
+                        } catch (e: LinkageError) {
+                            message = "App initialization error: ${e.cause?.message ?: e.message ?: e.javaClass.simpleName}"
                         } catch (e: Exception) {
                             message = "Error: ${e.message ?: "Please try again."}"
                         } finally {
