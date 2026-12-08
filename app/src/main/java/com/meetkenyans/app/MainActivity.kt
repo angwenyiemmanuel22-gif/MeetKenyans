@@ -618,9 +618,7 @@ fun MainAppScreen() {
 
         "profile_setup" -> ProfileSetupScreen(
             onSaved = { page = "verification_intro" },
-            onBack = {
-                page = if (ProfileRepository.hasProfile()) "profile" else "profile_setup"
-            }
+            onBack = { page = "profile" }
         )
 
         else -> MainHomeScreen(
