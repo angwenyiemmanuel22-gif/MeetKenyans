@@ -1,4 +1,3 @@
-
 package com.meetkenyans.app
 
 import io.github.jan.supabase.createSupabaseClient
@@ -6,12 +5,30 @@ import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.postgrest.Postgrest
 
 object SupabaseClient {
+    private val supabaseUrl = BuildConfig.SUPABASE_URL.trim()
+    private val publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY.trim()
 
-    val client = createSupabaseClient(
-        supabaseUrl = BuildConfig.SUPABASE_URL,
-        supabaseKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY
-    ) {
-        install(Auth)
-        install(Postgrest)
+    val configurationSummary: String
+        get() = "URL: ${if (supabaseUrl.isBlank()) "MISSING" else "present"} | Publishable key: ${if (publishableKey.isBlank()) "MISSING" else "present"}"
+
+    fun configurationProblem(): String? {
+        if (supabaseUrl.isBlank()) return "Supabase URL is missing from this APK build."
+        if (!supabaseUrl.startsWith("https://")) return "Supabase URL must start with https://."
+        if (publishableKey.isBlank()) return "Supabase publishable key is missing from this APK build."
+        return null
+    }
+
+    val client by lazy {
+        val problem = configurationProblem()
+        check(problem == null) { problem ?: "Supabase configuration is invalid." }
+
+        createSupabaseClient(
+            supabaseUrl = supabaseUrl,
+            supabaseKey = publishableKey
+        ) {
+            install(Auth)
+            install(Postgrest)
+        }
     }
 }
+
