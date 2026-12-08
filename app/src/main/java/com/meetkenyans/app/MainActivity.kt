@@ -18,11 +18,31 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
 
 private val Purple = Color(0xFF6728A5)
 private val Pink = Color(0xFFFF4F91)
 private val Ink = Color(0xFF241B2F)
 private val Soft = Color(0xFFFFF5FA)
+
+private fun latestEligibleBirthDate(): Calendar {
+    return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        add(Calendar.YEAR, -18)
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+}
+
+private fun formatBirthDate(millis: Long): String {
+    return SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
+    }.format(millis)
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,9 +78,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(
-                    listOf(Purple, Color(0xFF9A3BB5), Pink)
-                )
+                Brush.verticalGradient(listOf(Purple, Color(0xFF9A3BB5), Pink))
             )
             .padding(28.dp),
         contentAlignment = Alignment.Center
@@ -93,6 +111,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountScreen(onAuthenticated: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -106,6 +125,46 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
     var residenceCountry by remember { mutableStateOf("Kenya") }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    val latestBirthDate = remember { latestEligibleBirthDate() }
+    val latestBirthMillis = latestBirthDate.timeInMillis
+    val latestBirthYear = latestBirthDate.get(Calendar.YEAR)
+
+    val datePickerState = rememberDatePickerState(
+        yearRange = 1900..latestBirthYear,
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+                return utcTimeMillis <= latestBirthMillis
+            }
+        }
+    )
+
+    if (showDatePicker) {
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let {
+                            dateOfBirth = formatBirthDate(it)
+                        }
+                        showDatePicker = false
+                    },
+                    enabled = datePickerState.selectedDateMillis != null
+                ) {
+                    Text("Confirm")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("Cancel")
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -155,10 +214,30 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
 
             OutlinedTextField(
                 value = dateOfBirth,
-                onValueChange = { dateOfBirth = it },
-                label = { Text("Date of birth (YYYY-MM-DD)") },
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Date of birth") },
+                placeholder = { Text("Choose your date of birth") },
+                trailingIcon = {
+                    TextButton(onClick = { showDatePicker = true }) {
+                        Text("Calendar")
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
+            )
+
+            TextButton(
+                onClick = { showDatePicker = true },
+                modifier = Modifier.align(Alignment.Start)
+            ) {
+                Text("Choose date from calendar")
+            }
+
+            Text(
+                "You must be at least 18 years old.",
+                color = Color.Gray,
+                fontSize = 12.sp
             )
 
             Text(
@@ -202,13 +281,6 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
-
-            Text(
-                "You must be 18 or older to create an account.",
-                color = Color.Gray,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(top = 8.dp)
-            )
         }
 
         if (message.isNotBlank()) {
@@ -235,12 +307,11 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                     isRegister &&
                     (
                         dateOfBirth.isBlank() ||
-                        !dateOfBirth.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) ||
                         nationality.isBlank() ||
                         residenceCountry.isBlank()
                     )
                 ) {
-                    message = "Complete all profile fields. Use YYYY-MM-DD for date of birth."
+                    message = "Complete all profile fields and choose your date of birth."
                 } else if (SupabaseClient.configurationProblem() != null) {
                     message = "Configuration error: ${SupabaseClient.configurationProblem()}"
                 } else {
@@ -253,7 +324,7 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                                 AuthRepository.register(
                                     email.trim(),
                                     password,
-                                    dateOfBirth.trim(),
+                                    dateOfBirth,
                                     gender,
                                     nationality.trim(),
                                     residenceCountry.trim()
