@@ -1,3 +1,4 @@
+
 package com.meetkenyans.app
 
 import io.github.jan.supabase.createSupabaseClient
@@ -26,9 +27,11 @@ object SupabaseClient {
             supabaseUrl = supabaseUrl,
             supabaseKey = publishableKey
         ) {
-            install(Auth)
+            install(Auth) {
+                host = "login-callback"
+                scheme = "meetkenyans"
+            }
             install(Postgrest)
         }
     }
 }
-
