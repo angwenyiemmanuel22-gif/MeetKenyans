@@ -2,11 +2,10 @@ package com.meetkenyans.app
 
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
-import io.github.jan.supabase.postgrest.upsert
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 @Serializable
 data class MemberProfile(
@@ -36,7 +35,7 @@ object ProfileRepository {
         bio: String,
         interestedIn: String
     ) {
-        val user = SupabaseClient.client.auth.currentUserOrNull
+        val user = SupabaseClient.client.auth.currentUserOrNull()
             ?: error("Please sign in before saving your profile.")
 
         val metadata = user.userMetadata
@@ -64,6 +63,8 @@ object ProfileRepository {
 
         SupabaseClient.client
             .from("profiles")
-            .upsert(profile, onConflict = "user_id")
+            .upsert(profile) {
+                onConflict = "user_id"
+            }
     }
 }
