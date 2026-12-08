@@ -1,7 +1,9 @@
+
 package com.meetkenyans.app
 
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.result.decodeList
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.contentOrNull
@@ -11,24 +13,34 @@ import kotlinx.serialization.json.jsonPrimitive
 data class MemberProfile(
     @SerialName("user_id")
     val userId: String,
-
     @SerialName("display_name")
     val displayName: String,
-
     val bio: String = "",
-
     val country: String,
-
     val gender: String,
-
     @SerialName("interested_in")
     val interestedIn: String,
-
     @SerialName("looking_for")
     val lookingFor: String = "Dating"
 )
 
 object ProfileRepository {
+
+    suspend fun hasProfile(): Boolean {
+        val user = SupabaseClient.client.auth.currentUserOrNull()
+            ?: error("Please sign in before checking your profile.")
+
+        val profiles = SupabaseClient.client
+            .from("profiles")
+            .select {
+                filter {
+                    eq("user_id", user.id)
+                }
+            }
+            .decodeList<MemberProfile>()
+
+        return profiles.isNotEmpty()
+    }
 
     suspend fun saveProfile(
         username: String,
