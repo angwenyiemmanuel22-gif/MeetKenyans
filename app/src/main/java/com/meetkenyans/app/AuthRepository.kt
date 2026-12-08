@@ -6,6 +6,8 @@ import io.github.jan.supabase.auth.providers.builtin.Email
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+private const val AUTH_REDIRECT_URL = "meetkenyans://login-callback"
+
 object AuthRepository {
 
     suspend fun register(
@@ -16,7 +18,10 @@ object AuthRepository {
         nationality: String,
         residenceCountry: String
     ) {
-        SupabaseClient.client.auth.signUpWith(Email) {
+        SupabaseClient.client.auth.signUpWith(
+            Email,
+            redirectUrl = AUTH_REDIRECT_URL
+        ) {
             this.email = email
             this.password = password
 
