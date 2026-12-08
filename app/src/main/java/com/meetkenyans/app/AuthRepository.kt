@@ -16,7 +16,9 @@ object AuthRepository {
         dateOfBirth: String,
         gender: String,
         nationality: String,
-        residenceCountry: String
+        residenceCountry: String,
+        phoneCountryCode: String,
+        phoneNumber: String
     ) {
         SupabaseClient.client.auth.signUpWith(
             Email,
@@ -30,6 +32,12 @@ object AuthRepository {
                 put("gender", gender)
                 put("nationality", nationality)
                 put("residence_country", residenceCountry)
+                put("phone_country_code", phoneCountryCode)
+                put("phone_number", phoneNumber)
+                put(
+                    "full_phone_number",
+                    "$phoneCountryCode$phoneNumber"
+                )
             }
         }
     }
