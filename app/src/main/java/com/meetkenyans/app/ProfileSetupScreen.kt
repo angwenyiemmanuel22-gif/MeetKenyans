@@ -1,32 +1,45 @@
 
 package com.meetkenyans.app
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -34,23 +47,123 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jan.supabase.auth.auth
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 
 private val ProfilePurple = Color(0xFF6728A5)
 private val ProfileInk = Color(0xFF241B2F)
 private val ProfileSoft = Color(0xFFFFF5FA)
+
+private suspend fun bitmapToJpeg(bitmap: Bitmap): ByteArray =
+    withContext(Dispatchers.IO) {
+        val maxDimension = 1280
+        val scale = minOf(
+            1f,
+            maxDimension.toFloat() / maxOf(bitmap.width, bitmap.height)
+        )
+
+        val resized = if (scale < 1f) {
+            Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * scale).toInt().coerceAtLeast(1),
+                (bitmap.height * scale).toInt().coerceAtLeast(1),
+                true
+            )
+        } else {
+            bitmap
+        }
+
+        val output = ByteArrayOutputStream()
+        resized.compress(Bitmap.CompressFormat.JPEG, 85, output)
+
+        if (resized !== bitmap) {
+            resized.recycle()
+        }
+
+        output.toByteArray()
+    }
+
+private suspend fun readImageBytes(
+    context: android.content.Context,
+    uri: Uri
+): ByteArray = withContext(Dispatchers.IO) {
+    val bitmap = context.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it)
+    } ?: error("Could not open the selected image.")
+
+    try {
+        val maxDimension = 1280
+        val scale = minOf(
+            1f,
+            maxDimension.toFloat() / maxOf(bitmap.width, bitmap.height)
+        )
+
+        val resized = if (scale < 1f) {
+            Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * scale).toInt().coerceAtLeast(1),
+                (bitmap.height * scale).toInt().coerceAtLeast(1),
+                true
+            )
+        } else {
+            bitmap
+        }
+
+        val output = ByteArrayOutputStream()
+        resized.compress(Bitmap.CompressFormat.JPEG, 85, output)
+
+        if (resized !== bitmap) {
+            resized.recycle()
+        }
+
+        output.toByteArray()
+    } finally {
+        bitmap.recycle()
+    }
+}
+
+private suspend fun downloadProfileImage(
+    imageUrl: String
+): Bitmap? = withContext(Dispatchers.IO) {
+    var connection: HttpURLConnection? = null
+
+    try {
+        connection = URL(imageUrl).openConnection() as HttpURLConnection
+        connection.connectTimeout = 15000
+        connection.readTimeout = 15000
+        connection.connect()
+
+        connection.inputStream.use {
+            BitmapFactory.decodeStream(it)
+        }
+    } catch (_: Exception) {
+        null
+    } finally {
+        connection?.disconnect()
+    }
+}
 
 @Composable
 fun ProfileSetupScreen(
     onSaved: () -> Unit,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     var gender by remember { mutableStateOf("") }
     var country by remember { mutableStateOf("") }
     var interestedIn by remember { mutableStateOf("") }
@@ -60,9 +173,125 @@ fun ProfileSetupScreen(
     var hasExistingProfile by remember { mutableStateOf(false) }
     var loadingProfile by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
+    var uploadingPhoto by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
+    var photoMessage by remember { mutableStateOf("") }
 
-    val scope = rememberCoroutineScope()
+    var photos by remember { mutableStateOf<List<ProfilePhoto>>(emptyList()) }
+    val photoBitmaps = remember { mutableStateMapOf<String, Bitmap>() }
+
+    var showPhotoOptions by remember { mutableStateOf(false) }
+    var targetPhotoType by remember { mutableStateOf("main") }
+    var targetPhotoId by remember { mutableStateOf<String?>(null) }
+
+    suspend fun refreshPhotos() {
+        val loadedPhotos = ProfilePhotoRepository.getMyPhotos()
+        photos = loadedPhotos
+
+        photoBitmaps.clear()
+
+        loadedPhotos.forEach { photo ->
+            try {
+                val signedUrl = ProfilePhotoRepository.getPhotoUrl(
+                    photo.photoPath
+                )
+                val bitmap = downloadProfileImage(signedUrl)
+
+                if (bitmap != null) {
+                    photoBitmaps[photo.id] = bitmap
+                }
+            } catch (_: Exception) {
+                // Keep the photo record; the image can be retried later.
+            }
+        }
+    }
+
+    suspend fun uploadSelectedImage(bitmap: Bitmap) {
+        uploadingPhoto = true
+        photoMessage = ""
+        errorMessage = ""
+
+        try {
+            val bytes = bitmapToJpeg(bitmap)
+
+            if (targetPhotoType == "main") {
+                ProfilePhotoRepository.uploadPhoto(
+                    imageBytes = bytes,
+                    photoType = "main"
+                )
+            } else if (targetPhotoId != null) {
+                ProfilePhotoRepository.replacePhoto(
+                    photoId = targetPhotoId!!,
+                    imageBytes = bytes
+                )
+            } else {
+                ProfilePhotoRepository.uploadPhoto(
+                    imageBytes = bytes,
+                    photoType = "additional"
+                )
+            }
+
+            refreshPhotos()
+            photoMessage = "Photo saved successfully."
+        } catch (e: Exception) {
+            errorMessage = e.message ?: "Could not save the photo."
+        } finally {
+            uploadingPhoto = false
+            targetPhotoId = null
+        }
+    }
+
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                uploadingPhoto = true
+                photoMessage = ""
+                errorMessage = ""
+
+                try {
+                    val bytes = readImageBytes(context, uri)
+
+                    if (targetPhotoType == "main") {
+                        ProfilePhotoRepository.uploadPhoto(
+                            imageBytes = bytes,
+                            photoType = "main"
+                        )
+                    } else if (targetPhotoId != null) {
+                        ProfilePhotoRepository.replacePhoto(
+                            photoId = targetPhotoId!!,
+                            imageBytes = bytes
+                        )
+                    } else {
+                        ProfilePhotoRepository.uploadPhoto(
+                            imageBytes = bytes,
+                            photoType = "additional"
+                        )
+                    }
+
+                    refreshPhotos()
+                    photoMessage = "Photo saved successfully."
+                } catch (e: Exception) {
+                    errorMessage = e.message ?: "Could not save the photo."
+                } finally {
+                    uploadingPhoto = false
+                    targetPhotoId = null
+                }
+            }
+        }
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicturePreview()
+    ) { bitmap ->
+        if (bitmap != null) {
+            scope.launch {
+                uploadSelectedImage(bitmap)
+                bitmap.recycle()
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         try {
@@ -102,14 +331,15 @@ fun ProfileSetupScreen(
                     }
                 }
 
+                refreshPhotos()
+
                 if (gender.isBlank() || country.isBlank()) {
                     errorMessage =
                         "Your registration details could not be loaded. Please contact support."
                 }
             }
         } catch (e: Exception) {
-            errorMessage =
-                e.message ?: "Could not load your profile details."
+            errorMessage = e.message ?: "Could not load your profile details."
         } finally {
             loadingProfile = false
         }
@@ -145,7 +375,7 @@ fun ProfileSetupScreen(
                 fontSize = 15.sp
             )
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
             if (loadingProfile) {
                 CircularProgressIndicator(color = ProfilePurple)
@@ -153,7 +383,215 @@ fun ProfileSetupScreen(
                 Text("Loading your profile...")
             } else {
                 Text(
-                    text = "1. Your gender",
+                    text = "1. Main profile photo",
+                    fontWeight = FontWeight.Bold,
+                    color = ProfileInk,
+                    fontSize = 17.sp
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                val mainPhoto = photos.firstOrNull {
+                    it.photoType == "main"
+                }
+
+                if (mainPhoto != null) {
+                    val mainBitmap = photoBitmaps[mainPhoto.id]
+
+                    if (mainBitmap != null) {
+                        Image(
+                            bitmap = mainBitmap.asImageBitmap(),
+                            contentDescription = "Main profile photo",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(1.15f),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(150.dp),
+                            color = Color.White,
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            BoxPhotoPlaceholder("Photo saved. Image could not be loaded.")
+                        }
+                    }
+                } else {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(150.dp),
+                        color = Color.White,
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        BoxPhotoPlaceholder("A main profile photo is required.")
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            targetPhotoType = "main"
+                            targetPhotoId = null
+                            showPhotoOptions = true
+                        },
+                        enabled = !uploadingPhoto,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            if (mainPhoto == null) "Add main photo"
+                            else "Change main photo"
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                Text(
+                    text = "2. Additional photos (optional)",
+                    fontWeight = FontWeight.Bold,
+                    color = ProfileInk,
+                    fontSize = 17.sp
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = "You can add up to five more photos. These are optional.",
+                    color = Color.Gray,
+                    fontSize = 14.sp
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                val additionalPhotos = photos.filter {
+                    it.photoType == "additional"
+                }
+
+                additionalPhotos.forEach { photo ->
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp)
+                        ) {
+                            val bitmap = photoBitmaps[photo.id]
+
+                            if (bitmap != null) {
+                                Image(
+                                    bitmap = bitmap.asImageBitmap(),
+                                    contentDescription = "Additional profile photo",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(170.dp),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                BoxPhotoPlaceholder(
+                                    "Photo saved. Image could not be loaded."
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        targetPhotoType = "additional"
+                                        targetPhotoId = photo.id
+                                        showPhotoOptions = true
+                                    },
+                                    enabled = !uploadingPhoto,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Replace")
+                                }
+
+                                TextButton(
+                                    onClick = {
+                                        scope.launch {
+                                            try {
+                                                ProfilePhotoRepository.deletePhoto(
+                                                    photo.id
+                                                )
+                                                refreshPhotos()
+                                                photoMessage = "Photo removed."
+                                            } catch (e: Exception) {
+                                                errorMessage = e.message
+                                                    ?: "Could not remove photo."
+                                            }
+                                        }
+                                    },
+                                    enabled = !uploadingPhoto
+                                ) {
+                                    Text(
+                                        "Remove",
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (additionalPhotos.size < 5) {
+                    OutlinedButton(
+                        onClick = {
+                            targetPhotoType = "additional"
+                            targetPhotoId = null
+                            showPhotoOptions = true
+                        },
+                        enabled = !uploadingPhoto,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            "Add another photo (${additionalPhotos.size}/5)"
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "You have reached the five additional photo limit.",
+                        color = Color.Gray,
+                        fontSize = 13.sp
+                    )
+                }
+
+                if (uploadingPhoto) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            color = ProfilePurple
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text("Uploading photo...")
+                    }
+                }
+
+                if (photoMessage.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(photoMessage, color = ProfilePurple)
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                Text(
+                    text = "3. Your gender",
                     fontWeight = FontWeight.Bold,
                     color = ProfileInk,
                     fontSize = 17.sp
@@ -173,7 +611,7 @@ fun ProfileSetupScreen(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Text(
-                    text = "2. Who would you like to meet?",
+                    text = "4. Who would you like to meet?",
                     fontWeight = FontWeight.Bold,
                     color = ProfileInk,
                     fontSize = 17.sp
@@ -217,7 +655,7 @@ fun ProfileSetupScreen(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Text(
-                    text = "3. Your current country",
+                    text = "5. Your current country",
                     fontWeight = FontWeight.Bold,
                     color = ProfileInk,
                     fontSize = 17.sp
@@ -237,7 +675,7 @@ fun ProfileSetupScreen(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Text(
-                    text = "4. Choose a username",
+                    text = "6. Choose a username",
                     fontWeight = FontWeight.Bold,
                     color = ProfileInk,
                     fontSize = 17.sp
@@ -262,7 +700,7 @@ fun ProfileSetupScreen(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Text(
-                    text = "5. Profile bio",
+                    text = "7. Profile bio",
                     fontWeight = FontWeight.Bold,
                     color = ProfileInk,
                     fontSize = 17.sp
@@ -290,13 +728,17 @@ fun ProfileSetupScreen(
                         color = MaterialTheme.colorScheme.error,
                         fontSize = 14.sp
                     )
-
                     Spacer(modifier = Modifier.height(12.dp))
                 }
 
                 Button(
                     onClick = {
                         when {
+                            photos.none { it.photoType == "main" } -> {
+                                errorMessage =
+                                    "Please add your main profile photo before continuing."
+                            }
+
                             gender.isBlank() || country.isBlank() -> {
                                 errorMessage =
                                     "Your registration details are missing."
@@ -323,11 +765,10 @@ fun ProfileSetupScreen(
                                             bio = bio,
                                             interestedIn = interestedIn
                                         )
-
                                         onSaved()
                                     } catch (e: Exception) {
-                                        errorMessage =
-                                            e.message ?: "Could not save your profile."
+                                        errorMessage = e.message
+                                            ?: "Could not save your profile."
                                     } finally {
                                         saving = false
                                     }
@@ -338,7 +779,9 @@ fun ProfileSetupScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp),
-                    enabled = !saving && !loadingProfile,
+                    enabled = !saving &&
+                        !loadingProfile &&
+                        !uploadingPhoto,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = ProfilePurple
                     ),
@@ -347,7 +790,7 @@ fun ProfileSetupScreen(
                     if (saving) {
                         CircularProgressIndicator(
                             color = Color.White,
-                            modifier = Modifier.height(22.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text("Saving...")
@@ -379,6 +822,75 @@ fun ProfileSetupScreen(
 
                 Spacer(modifier = Modifier.height(20.dp))
             }
+        }
+    }
+
+    if (showPhotoOptions) {
+        AlertDialog(
+            onDismissRequest = { showPhotoOptions = false },
+            title = { Text("Choose your photo") },
+            text = {
+                Column {
+                    Text("Select a photo from your gallery or take a new one.")
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showPhotoOptions = false
+                        galleryLauncher.launch(
+                            PickVisualMediaRequest(
+                                ActivityResultContracts.PickVisualMedia.ImageOnly
+                            )
+                        )
+                    }
+                ) {
+                    Text("Choose from gallery")
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        onClick = {
+                            showPhotoOptions = false
+                            cameraLauncher.launch(null)
+                        }
+                    ) {
+                        Text("Take photo")
+                    }
+                    TextButton(
+                        onClick = { showPhotoOptions = false }
+                    ) {
+                        Text("Cancel")
+                    }
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun BoxPhotoPlaceholder(message: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = Color(0xFFF3EAF7),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = "📷",
+                fontSize = 30.sp
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = message,
+                color = ProfileInk,
+                fontSize = 13.sp
+            )
         }
     }
 }
