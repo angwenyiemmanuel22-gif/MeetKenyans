@@ -1,0 +1,451 @@
+package com.meetkenyans.app
+
+import android.graphics.BitmapFactory
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory.Options
+import android.graphics.drawable.BitmapDrawable
+import android.webkit.URLUtil
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
+
+private val DiscoveryPink = Color(0xFFC2185B)
+private val DiscoveryBackground = Color(0xFFFFF5FA)
+private val DiscoveryInk = Color(0xFF352334)
+private val DiscoveryMuted = Color(0xFF806D7A)
+
+@Composable
+fun DiscoveryScreen(
+    onOpenProfile: () -> Unit,
+    onVerify: () -> Unit
+) {
+    var members by remember {
+        mutableStateOf<List<DiscoveryMember>>(emptyList())
+    }
+
+    var loading by remember {
+        mutableStateOf(true)
+    }
+
+    var errorMessage by remember {
+        mutableStateOf("")
+    }
+
+    val scope = rememberCoroutineScope()
+
+    suspend fun loadMembers() {
+        loading = true
+        errorMessage = ""
+
+        try {
+            members = DiscoveryRepository.getDiscoverableMembers()
+        } catch (e: Exception) {
+            errorMessage = e.message
+                ?: "Unable to load members. Please try again."
+        } finally {
+            loading = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        loadMembers()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DiscoveryBackground)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = 20.dp,
+                    end = 12.dp,
+                    top = 14.dp,
+                    bottom = 10.dp
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text(
+                    text = "Meet Kenyans",
+                    fontSize = 25.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = DiscoveryInk
+                )
+
+                Text(
+                    text = "Discover people to connect with",
+                    fontSize = 12.sp,
+                    color = DiscoveryMuted
+                )
+            }
+
+            TextButton(onClick = onOpenProfile) {
+                Text(
+                    text = "My profile",
+                    color = DiscoveryPink
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(
+                onClick = {
+                    scope.launch {
+                        loadMembers()
+                    }
+                },
+                enabled = !loading
+            ) {
+                Text(
+                    text = "Refresh profiles",
+                    color = DiscoveryPink
+                )
+            }
+
+            TextButton(onClick = onVerify) {
+                Text(
+                    text = "Verify identity",
+                    color = DiscoveryPink
+                )
+            }
+        }
+
+        when {
+            loading -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        CircularProgressIndicator(
+                            color = DiscoveryPink
+                        )
+
+                        Spacer(Modifier.height(14.dp))
+
+                        Text(
+                            text = "Finding members for you...",
+                            color = DiscoveryMuted
+                        )
+                    }
+                }
+            }
+
+            errorMessage.isNotBlank() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "Couldn't load profiles",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = DiscoveryInk
+                        )
+
+                        Spacer(Modifier.height(10.dp))
+
+                        Text(
+                            text = errorMessage,
+                            color = DiscoveryMuted
+                        )
+
+                        Spacer(Modifier.height(18.dp))
+
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    loadMembers()
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = DiscoveryPink
+                            )
+                        ) {
+                            Text("Try again")
+                        }
+                    }
+                }
+            }
+
+            members.isEmpty() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "No profiles to show yet",
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = DiscoveryInk
+                        )
+
+                        Spacer(Modifier.height(10.dp))
+
+                        Text(
+                            text = "New members who match your preferences and have a main profile photo will appear here.",
+                            color = DiscoveryMuted
+                        )
+
+                        Spacer(Modifier.height(18.dp))
+
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    loadMembers()
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = DiscoveryPink
+                            )
+                        ) {
+                            Text("Refresh")
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    items(
+                        items = members,
+                        key = { it.userId }
+                    ) { member ->
+                        DiscoveryMemberCard(
+                            member = member
+                        )
+                    }
+
+                    item {
+                        Spacer(Modifier.height(20.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscoveryMemberCard(
+    member: DiscoveryMember
+) {
+    val mainPhoto = member.mainPhoto
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White
+        ),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = 3.dp
+        )
+    ) {
+        Column {
+            if (mainPhoto != null) {
+                DiscoveryProfileImage(
+                    imageUrl = mainPhoto.imageUrl,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(420.dp)
+                )
+            }
+
+            Column(
+                modifier = Modifier.padding(18.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = member.displayName,
+                        fontSize = 23.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = DiscoveryInk
+                    )
+
+                    if (member.age != null) {
+                        Spacer(Modifier.width(8.dp))
+
+                        Text(
+                            text = member.age.toString(),
+                            fontSize = 18.sp,
+                            color = DiscoveryMuted
+                        )
+                    }
+                }
+
+                if (member.nationality.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+
+                    Text(
+                        text = "Nationality: ${member.nationality}",
+                        color = DiscoveryMuted,
+                        fontSize = 13.sp
+                    )
+                }
+
+                if (member.country.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+
+                    Text(
+                        text = "Lives in ${member.country}",
+                        color = DiscoveryMuted,
+                        fontSize = 13.sp
+                    )
+                }
+
+                if (member.lookingFor.isNotBlank()) {
+                    Spacer(Modifier.height(10.dp))
+
+                    Text(
+                        text = "Looking for: ${member.lookingFor}",
+                        color = DiscoveryPink,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp
+                    )
+                }
+
+                if (member.bio.isNotBlank()) {
+                    Spacer(Modifier.height(12.dp))
+
+                    Text(
+                        text = member.bio,
+                        color = DiscoveryInk,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscoveryProfileImage(
+    imageUrl: String,
+    modifier: Modifier = Modifier
+) {
+    val imageBitmap by produceState(
+        initialValue = null,
+        key1 = imageUrl
+    ) {
+        value = withContext(Dispatchers.IO) {
+            if (!imageUrl.startsWith("https://")) {
+                null
+            } else {
+                var connection: HttpURLConnection? = null
+
+                try {
+                    connection = URL(imageUrl)
+                        .openConnection() as HttpURLConnection
+
+                    connection.connectTimeout = 15000
+                    connection.readTimeout = 15000
+                    connection.requestMethod = "GET"
+                    connection.connect()
+
+                    connection.inputStream.use { stream ->
+                        BitmapFactory.decodeStream(stream)
+                            ?.asImageBitmap()
+                    }
+                } catch (_: Exception) {
+                    null
+                } finally {
+                    connection?.disconnect()
+                }
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier.background(
+            Color(0xFFFCE4EC)
+        ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (imageBitmap != null) {
+            Image(
+                bitmap = imageBitmap!!,
+                contentDescription = "Member profile photo",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Text(
+                text = "Loading photo...",
+                color = DiscoveryMuted,
+                fontSize = 14.sp
+            )
+        }
+    }
+}
