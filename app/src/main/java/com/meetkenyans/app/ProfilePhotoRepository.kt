@@ -1,9 +1,9 @@
+
 package com.meetkenyans.app
 
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
-import io.github.jan.supabase.storage.from
-import io.ktor.http.ContentType
+import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.time.Duration.Companion.seconds
@@ -36,12 +36,6 @@ private data class NewProfilePhoto(
     val displayOrder: Int
 )
 
-@Serializable
-private data class PhotoPathUpdate(
-    @SerialName("photo_path")
-    val photoPath: String
-)
-
 object ProfilePhotoRepository {
 
     private suspend fun currentUserId(): String {
@@ -70,8 +64,7 @@ object ProfilePhotoRepository {
     }
 
     suspend fun getPhotoUrl(photoPath: String): String {
-        return SupabaseClient.client
-            .storage
+        return SupabaseClient.client.storage
             .from(PROFILE_PHOTO_BUCKET)
             .createSignedUrl(
                 path = photoPath,
@@ -114,27 +107,27 @@ object ProfilePhotoRepository {
 
         val newPath = "$userId/${UUID.randomUUID()}.jpg"
 
-        val bucket = SupabaseClient.client
-            .storage
+        val bucket = SupabaseClient.client.storage
             .from(PROFILE_PHOTO_BUCKET)
 
-        bucket.upload(newPath, imageBytes) {
-            contentType = ContentType.Image.JPEG
+        bucket.upload(
+            path = newPath,
+            data = imageBytes,
             upsert = false
-        }
+        )
 
         try {
             if (photoType == "main" && existingMain != null) {
                 SupabaseClient.client
                     .from("profile_photos")
-                    .update(PhotoPathUpdate(newPath)) {
+                    .update({
+                        set("photo_path", newPath)
+                    }) {
                         filter {
                             eq("id", existingMain.id)
                             eq("user_id", userId)
                         }
                     }
-
-                bucket.delete(existingMain.photoPath)
             } else {
                 SupabaseClient.client
                     .from("profile_photos")
@@ -148,11 +141,16 @@ object ProfilePhotoRepository {
                     )
             }
         } catch (e: Exception) {
-            try {
+            runCatching {
                 bucket.delete(newPath)
-            } catch (_: Exception) {
             }
             throw e
+        }
+
+        if (photoType == "main" && existingMain != null) {
+            runCatching {
+                bucket.delete(existingMain.photoPath)
+            }
         }
     }
 
@@ -172,8 +170,7 @@ object ProfilePhotoRepository {
                 }
             }
 
-        SupabaseClient.client
-            .storage
+        SupabaseClient.client.storage
             .from(PROFILE_PHOTO_BUCKET)
             .delete(photo.photoPath)
     }
