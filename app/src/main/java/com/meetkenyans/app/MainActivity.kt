@@ -32,10 +32,14 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 
-private val Purple = Color(0xFF6728A5)
-private val Pink = Color(0xFFFF4F91)
-private val Ink = Color(0xFF241B2F)
-private val Soft = Color(0xFFFFF5FA)
+private val Purple = Color(0xFFB3263E)
+private val Pink = Color(0xFFD6A84F)
+private val Ink = Color(0xFFF1F1F3)
+private val Soft = Color(0xFF101319)
+private val DarkCard = Color(0xFF1B2029)
+private val MutedText = Color(0xFFA6ABB5)
+private val Gold = Color(0xFFD6A84F)
+private val KenyanRed = Color(0xFFB3263E)
 
 data class CountryInfo(val code: String, val name: String, val callingCode: String)
 
@@ -111,17 +115,30 @@ fun MeetKenyansApp(authenticated: Boolean, onAuthenticated: () -> Unit) {
     var showWelcome by remember { mutableStateOf(!authenticated) }
 
     MaterialTheme(
-        colorScheme = lightColorScheme(
+        colorScheme = darkColorScheme(
             primary = Purple,
-            secondary = Pink,
+            onPrimary = Color.White,
+            secondary = Gold,
+            onSecondary = Color(0xFF171717),
             background = Soft,
-            surface = Color.White
+            onBackground = Ink,
+            surface = DarkCard,
+            onSurface = Ink,
+            surfaceVariant = Color(0xFF252C37),
+            onSurfaceVariant = MutedText,
+            outline = Color(0xFF414957),
+            error = Color(0xFFFF6B6B)
         )
     ) {
-        when {
-            authenticated -> MainAppScreen()
-            showWelcome -> WelcomeScreen { showWelcome = false }
-            else -> AccountScreen(onAuthenticated = onAuthenticated)
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Soft
+        ) {
+            when {
+                authenticated -> MainAppScreen()
+                showWelcome -> WelcomeScreen { showWelcome = false }
+                else -> AccountScreen(onAuthenticated = onAuthenticated)
+            }
         }
     }
 }
@@ -129,30 +146,52 @@ fun MeetKenyansApp(authenticated: Boolean, onAuthenticated: () -> Unit) {
 @Composable
 fun WelcomeScreen(onStart: () -> Unit) {
     Box(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(Purple, Color(0xFF9A3BB5), Pink))
-        ).padding(28.dp),
+        Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color(0xFF080B12),
+                        Color(0xFF151C29),
+                        Color(0xFF35151E)
+                    )
+                )
+            )
+            .padding(28.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("♥", fontSize = 76.sp, color = Color.White)
+            Text("♥", fontSize = 76.sp, color = Gold)
             Spacer(Modifier.height(18.dp))
-            Text("Meet Kenyans", fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(
+                "Meet Kenyans",
+                fontSize = 34.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
             Spacer(Modifier.height(10.dp))
-            Text("Meet. Connect. Discover.", fontSize = 17.sp, color = Color.White)
+            Text(
+                "Meet. Connect. Discover.",
+                fontSize = 17.sp,
+                color = MutedText
+            )
             Spacer(Modifier.height(45.dp))
             Button(
                 onClick = onStart,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.White,
-                    contentColor = Purple
+                    containerColor = KenyanRed,
+                    contentColor = Color.White
                 )
             ) {
                 Text("Get started", fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(18.dp))
-            Text("For adults aged 18 and above", color = Color.White, fontSize = 13.sp)
+            Text(
+                "For adults aged 18 and above",
+                color = MutedText,
+                fontSize = 13.sp
+            )
         }
     }
 }
@@ -176,7 +215,7 @@ fun CountryPickerField(
             readOnly = true,
             label = { Text(label) },
             placeholder = { Text("Choose a country") },
-            trailingIcon = { Text("▼", color = Purple) },
+            trailingIcon = { Text("▼", color = Gold) },
             modifier = Modifier.fillMaxWidth()
         )
         Box(Modifier.matchParentSize().clickable { showDialog = true })
@@ -214,7 +253,7 @@ fun CountryPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Select $label") },
+        title = { Text("Select $label", color = Ink) },
         text = {
             Column {
                 OutlinedTextField(
@@ -229,26 +268,32 @@ fun CountryPickerDialog(
                     items(filtered) { country ->
                         Text(
                             if (showCallingCode) "${country.name} (${country.callingCode})" else country.name,
-                            Modifier.fillMaxWidth()
+                            Modifier
+                                .fillMaxWidth()
                                 .clickable { onSelected(country) }
                                 .padding(vertical = 12.dp, horizontal = 8.dp),
                             color = Ink
                         )
-                        HorizontalDivider()
+                        HorizontalDivider(color = Color(0xFF343B46))
                     }
                 }
                 if (filtered.isEmpty()) {
                     Text(
                         "No matching country found.",
                         Modifier.padding(12.dp),
-                        color = Color.Gray
+                        color = MutedText
                     )
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
-        }
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        },
+        containerColor = DarkCard,
+        titleContentColor = Ink,
+        textContentColor = MutedText
     )
 }
 
@@ -302,29 +347,53 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                 TextButton(onClick = { showDatePicker = false }) {
                     Text("Cancel")
                 }
-            }
+            },
+            colors = DatePickerDefaults.colors(
+                containerColor = DarkCard
+            )
         ) {
-            DatePicker(state = datePickerState)
+            DatePicker(
+                state = datePickerState,
+                colors = DatePickerDefaults.colors(
+                    containerColor = DarkCard,
+                    titleContentColor = Ink,
+                    headlineContentColor = Ink,
+                    weekdayContentColor = MutedText,
+                    subheadContentColor = MutedText,
+                    yearContentColor = Ink,
+                    currentYearContentColor = Gold,
+                    selectedYearContainerColor = KenyanRed,
+                    selectedYearContentColor = Color.White,
+                    dayContentColor = Ink,
+                    selectedDayContainerColor = KenyanRed,
+                    selectedDayContentColor = Color.White,
+                    todayContentColor = Gold,
+                    todayDateBorderColor = Gold
+                )
+            )
         }
     }
 
     Column(
-        Modifier.fillMaxSize().background(Soft)
-            .verticalScroll(rememberScrollState()).padding(22.dp),
+        Modifier
+            .fillMaxSize()
+            .background(Soft)
+            .verticalScroll(rememberScrollState())
+            .padding(22.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Spacer(Modifier.height(22.dp))
-        Text("♥", fontSize = 48.sp, color = Pink)
+        Text("♥", fontSize = 48.sp, color = Gold)
         Text(
             if (isRegister) "Create your account" else "Welcome back",
             fontSize = 27.sp,
             fontWeight = FontWeight.Bold,
             color = Ink
         )
-        Text("Meet. Connect. Discover.", color = Color.Gray)
+        Text("Meet. Connect. Discover.", color = MutedText)
         Text(
             "Connection check: ${SupabaseClient.configurationSummary}",
-            color = Color.Gray,
+            color = MutedText,
             fontSize = 11.sp
         )
         Spacer(Modifier.height(22.dp))
@@ -336,6 +405,8 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
         )
+
+        Spacer(Modifier.height(10.dp))
 
         OutlinedTextField(
             password, { password = it },
@@ -369,12 +440,24 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                 Text("Choose date from calendar")
             }
 
-            Text("You must be at least 18 years old.", color = Color.Gray, fontSize = 12.sp)
+            Text(
+                "You must be at least 18 years old.",
+                color = MutedText,
+                fontSize = 12.sp
+            )
             Spacer(Modifier.height(12.dp))
 
-            Text("Gender", Modifier.fillMaxWidth(), fontWeight = FontWeight.SemiBold)
+            Text(
+                "Gender",
+                Modifier.fillMaxWidth(),
+                fontWeight = FontWeight.SemiBold,
+                color = Ink
+            )
 
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 listOf("Male", "Female", "Prefer not to say").forEach { option ->
                     Row(
                         Modifier.weight(1f),
@@ -384,7 +467,7 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                             selected = gender == option,
                             onClick = { gender = option }
                         )
-                        Text(option, fontSize = 11.sp)
+                        Text(option, fontSize = 11.sp, color = Ink)
                     }
                 }
             }
@@ -406,7 +489,12 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
             )
 
             Spacer(Modifier.height(18.dp))
-            Text("Phone number", Modifier.fillMaxWidth(), fontWeight = FontWeight.SemiBold)
+            Text(
+                "Phone number",
+                Modifier.fillMaxWidth(),
+                fontWeight = FontWeight.SemiBold,
+                color = Ink
+            )
 
             OutlinedTextField(
                 value = residenceCountry?.callingCode ?: "",
@@ -436,7 +524,7 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
 
             Text(
                 "The calling code follows your current country of residence automatically. Enter your number without the country calling code.",
-                color = Color.Gray,
+                color = MutedText,
                 fontSize = 11.sp,
                 modifier = Modifier.padding(top = 5.dp)
             )
@@ -449,8 +537,10 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                     message.startsWith("Error:") ||
                     message.startsWith("Configuration error:") ||
                     message.startsWith("App initialization error:")
-                ) Color.Red else Purple,
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+                ) Color(0xFFFF7777) else Gold,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
             )
         }
 
@@ -553,7 +643,10 @@ fun MainAppScreen() {
 
     if (checkError != null) {
         Column(
-            Modifier.fillMaxSize().background(Soft).padding(24.dp),
+            Modifier
+                .fillMaxSize()
+                .background(Soft)
+                .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -566,7 +659,7 @@ fun MainAppScreen() {
             Spacer(Modifier.height(12.dp))
             Text(
                 checkError ?: "Please check your connection and try again.",
-                color = Color.Gray
+                color = MutedText
             )
             Spacer(Modifier.height(20.dp))
             Button(onClick = { retryKey++ }) {
@@ -578,11 +671,13 @@ fun MainAppScreen() {
 
     if (page == null) {
         Box(
-            Modifier.fillMaxSize().background(Soft),
+            Modifier
+                .fillMaxSize()
+                .background(Soft),
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator(color = Purple)
+                CircularProgressIndicator(color = Gold)
                 Spacer(Modifier.height(16.dp))
                 Text("Checking your profile...", color = Ink)
             }
@@ -631,11 +726,14 @@ fun MainAppScreen() {
 @Composable
 fun OptionalVerificationIntro(onSkip: () -> Unit, onNext: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().background(Soft).padding(24.dp),
+        Modifier
+            .fillMaxSize()
+            .background(Soft)
+            .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Spacer(Modifier.weight(1f))
-        Text("♥", fontSize = 64.sp, color = Pink)
+        Text("♥", fontSize = 64.sp, color = Gold)
         Spacer(Modifier.height(22.dp))
         Text(
             "Verify your identity",
@@ -646,12 +744,12 @@ fun OptionalVerificationIntro(onSkip: () -> Unit, onNext: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         Text(
             "Identity verification is optional. Verified members receive a verification tick on their profile, helping others recognise that their identity has been checked.",
-            color = Color.DarkGray
+            color = MutedText
         )
         Spacer(Modifier.height(12.dp))
         Text(
             "You can skip now and verify later from your profile. You will not receive a verification tick until the verification process is successfully completed.",
-            color = Color.Gray,
+            color = MutedText,
             fontSize = 13.sp
         )
         Spacer(Modifier.weight(1f))
@@ -660,8 +758,12 @@ fun OptionalVerificationIntro(onSkip: () -> Unit, onNext: () -> Unit) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = onSkip) { Text("Skip") }
-            Button(onClick = onNext) { Text("Next") }
+            TextButton(onClick = onSkip) {
+                Text("Skip")
+            }
+            Button(onClick = onNext) {
+                Text("Next")
+            }
         }
     }
 }
@@ -674,10 +776,15 @@ fun IdentityDocumentChoiceScreen(
     var selectedDocument by remember { mutableStateOf("National ID") }
 
     Column(
-        Modifier.fillMaxSize().background(Soft)
-            .verticalScroll(rememberScrollState()).padding(24.dp)
+        Modifier
+            .fillMaxSize()
+            .background(Soft)
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp)
     ) {
-        TextButton(onClick = onBack) { Text("Back") }
+        TextButton(onClick = onBack) {
+            Text("Back")
+        }
         Spacer(Modifier.height(18.dp))
         Text(
             "Choose an identity document",
@@ -688,19 +795,21 @@ fun IdentityDocumentChoiceScreen(
         Spacer(Modifier.height(10.dp))
         Text(
             "Select the document you want to use. Available document types may depend on your country.",
-            color = Color.DarkGray
+            color = MutedText
         )
         Spacer(Modifier.height(18.dp))
 
         listOf("National ID", "Passport", "Driving Licence").forEach { option ->
             Card(
-                Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 5.dp)
                     .clickable { selectedDocument = option },
                 colors = CardDefaults.cardColors(
                     containerColor = if (selectedDocument == option) {
-                        Color(0xFFF0E4FA)
+                        Color(0xFF38232C)
                     } else {
-                        Color.White
+                        DarkCard
                     }
                 )
             ) {
@@ -713,7 +822,11 @@ fun IdentityDocumentChoiceScreen(
                         onClick = { selectedDocument = option }
                     )
                     Spacer(Modifier.width(10.dp))
-                    Text(option, color = Ink, fontWeight = FontWeight.Medium)
+                    Text(
+                        option,
+                        color = Ink,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
             }
         }
@@ -721,7 +834,7 @@ fun IdentityDocumentChoiceScreen(
         Spacer(Modifier.height(18.dp))
         Text(
             "Secure document upload and selfie checks will be enabled after the identity verification provider is connected. No document is being collected on this screen yet.",
-            color = Color.Gray,
+            color = MutedText,
             fontSize = 13.sp
         )
         Spacer(Modifier.height(22.dp))
@@ -741,10 +854,16 @@ fun IdentityDocumentConfirmationScreen(
     onDone: () -> Unit
 ) {
     Column(
-        Modifier.fillMaxSize().background(Soft).padding(24.dp),
+        Modifier
+            .fillMaxSize()
+            .background(Soft)
+            .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        TextButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
+        TextButton(
+            onClick = onBack,
+            modifier = Modifier.align(Alignment.Start)
+        ) {
             Text("Back")
         }
         Spacer(Modifier.height(34.dp))
@@ -765,21 +884,24 @@ fun IdentityDocumentConfirmationScreen(
         Text(
             "Selected document: $selectedDocument",
             fontWeight = FontWeight.Bold,
-            color = Purple
+            color = Gold
         )
         Spacer(Modifier.height(18.dp))
         Text(
             "The next step will be secure document capture and a selfie check.",
-            color = Color.DarkGray
+            color = MutedText
         )
         Spacer(Modifier.height(18.dp))
         Text(
             "Document upload is not available yet. Meet Kenyans has not collected or stored any identity document. This step will be activated after our verification provider is connected.",
-            color = Color.Gray,
+            color = MutedText,
             fontSize = 13.sp
         )
         Spacer(Modifier.weight(1f))
-        Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) {
+        Button(
+            onClick = onDone,
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Text("Finish")
         }
     }
@@ -788,7 +910,10 @@ fun IdentityDocumentConfirmationScreen(
 @Composable
 fun MainHomeScreen(onOpenProfile: () -> Unit, onVerify: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().background(Soft).padding(24.dp),
+        Modifier
+            .fillMaxSize()
+            .background(Soft)
+            .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(
@@ -800,7 +925,7 @@ fun MainHomeScreen(onOpenProfile: () -> Unit, onVerify: () -> Unit) {
                 "Meet Kenyans",
                 fontSize = 25.sp,
                 fontWeight = FontWeight.Bold,
-                color = Purple
+                color = Ink
             )
             TextButton(onClick = onOpenProfile) {
                 Text("Profile")
@@ -808,20 +933,27 @@ fun MainHomeScreen(onOpenProfile: () -> Unit, onVerify: () -> Unit) {
         }
 
         Spacer(Modifier.height(36.dp))
-        Text("Welcome to Meet Kenyans", fontSize = 23.sp, color = Ink)
+        Text(
+            "Welcome to Meet Kenyans",
+            fontSize = 23.sp,
+            color = Ink
+        )
         Spacer(Modifier.height(12.dp))
         Text(
             "Your account is active. You can complete identity verification whenever you are ready.",
-            color = Color.DarkGray
+            color = MutedText
         )
         Spacer(Modifier.height(22.dp))
-        Button(onClick = onVerify, modifier = Modifier.fillMaxWidth()) {
+        Button(
+            onClick = onVerify,
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Text("Verify my identity")
         }
         Spacer(Modifier.height(12.dp))
         Text(
             "More Meet Kenyans features will be added here as development continues.",
-            color = Color.Gray,
+            color = MutedText,
             fontSize = 13.sp
         )
     }
@@ -834,7 +966,10 @@ fun ProfileScreen(
     onEditProfile: () -> Unit
 ) {
     Column(
-        Modifier.fillMaxSize().background(Soft).padding(24.dp)
+        Modifier
+            .fillMaxSize()
+            .background(Soft)
+            .padding(24.dp)
     ) {
         TextButton(onClick = onHome) {
             Text("Back to home")
@@ -850,10 +985,14 @@ fun ProfileScreen(
 
         Spacer(Modifier.height(22.dp))
 
-        Text("Your profile details", fontWeight = FontWeight.SemiBold, color = Ink)
+        Text(
+            "Your profile details",
+            fontWeight = FontWeight.SemiBold,
+            color = Ink
+        )
         Text(
             "Set up your username, bio and preferences.",
-            color = Color.Gray
+            color = MutedText
         )
 
         Spacer(Modifier.height(14.dp))
@@ -867,8 +1006,12 @@ fun ProfileScreen(
 
         Spacer(Modifier.height(28.dp))
 
-        Text("Identity verification", fontWeight = FontWeight.SemiBold, color = Ink)
-        Text("Not verified", color = Color.Gray)
+        Text(
+            "Identity verification",
+            fontWeight = FontWeight.SemiBold,
+            color = Ink
+        )
+        Text("Not verified", color = MutedText)
 
         Spacer(Modifier.height(14.dp))
 
