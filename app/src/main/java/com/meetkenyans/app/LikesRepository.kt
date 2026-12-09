@@ -23,6 +23,27 @@ data class MemberLike(
 )
 
 @Serializable
+data class ReceivedMemberLike(
+    @SerialName("from_user")
+    val fromUser: String,
+
+    @SerialName("created_at")
+    val createdAt: String,
+
+    @SerialName("display_name")
+    val displayName: String,
+
+    val age: Int? = null,
+    val nationality: String = "",
+    val country: String = "",
+
+    @SerialName("looking_for")
+    val lookingFor: String = "Dating",
+
+    val bio: String = ""
+)
+
+@Serializable
 private data class NewMemberLike(
     @SerialName("from_user")
     val fromUser: String,
@@ -45,6 +66,15 @@ object LikesRepository {
             .postgrest
             .rpc("get_my_received_like_count")
             .decodeAs<Long>()
+    }
+
+    suspend fun getMyReceivedLikes(): List<ReceivedMemberLike> {
+        currentUserId()
+
+        return SupabaseClient.client
+            .postgrest
+            .rpc("get_my_received_likes")
+            .decodeList<ReceivedMemberLike>()
     }
 
     suspend fun getMySentLikes(): List<MemberLike> {
