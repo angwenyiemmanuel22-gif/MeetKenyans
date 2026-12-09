@@ -112,9 +112,10 @@ object ProfilePhotoRepository {
 
         bucket.upload(
             path = newPath,
-            data = imageBytes,
+            data = imageBytes
+        ) {
             upsert = false
-        )
+        }
 
         try {
             if (photoType == "main" && existingMain != null) {
