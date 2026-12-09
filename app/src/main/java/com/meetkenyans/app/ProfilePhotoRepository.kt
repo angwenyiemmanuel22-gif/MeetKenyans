@@ -72,14 +72,32 @@ object ProfilePhotoRepository {
             )
     }
 
-    suspend fun uploadPhoto(
+    private suspend fun uploadImage(
         imageBytes: ByteArray,
-        photoType: String
-    ) {
+        userId: String
+    ): String {
         require(imageBytes.isNotEmpty()) {
             "The selected image is empty."
         }
 
+        val newPath = "$userId/${UUID.randomUUID()}.jpg"
+
+        SupabaseClient.client.storage
+            .from(PROFILE_PHOTO_BUCKET)
+            .upload(
+                path = newPath,
+                data = imageBytes
+            ) {
+                upsert = false
+            }
+
+        return newPath
+    }
+
+    suspend fun uploadPhoto(
+        imageBytes: ByteArray,
+        photoType: String
+    ) {
         require(photoType == "main" || photoType == "additional") {
             "Invalid photo type."
         }
@@ -105,17 +123,9 @@ object ProfilePhotoRepository {
             (additionalPhotos.maxOfOrNull { it.displayOrder } ?: 0) + 1
         }
 
-        val newPath = "$userId/${UUID.randomUUID()}.jpg"
-
+        val newPath = uploadImage(imageBytes, userId)
         val bucket = SupabaseClient.client.storage
             .from(PROFILE_PHOTO_BUCKET)
-
-        bucket.upload(
-            path = newPath,
-            data = imageBytes
-        ) {
-            upsert = false
-        }
 
         try {
             if (photoType == "main" && existingMain != null) {
@@ -155,12 +165,53 @@ object ProfilePhotoRepository {
         }
     }
 
+    suspend fun replacePhoto(
+        photoId: String,
+        imageBytes: ByteArray
+    ) {
+        val userId = currentUserId()
+
+        val photo = getPhotos(userId).firstOrNull {
+            it.id == photoId
+        } ?: error("Photo not found.")
+
+        val newPath = uploadImage(imageBytes, userId)
+        val bucket = SupabaseClient.client.storage
+            .from(PROFILE_PHOTO_BUCKET)
+
+        try {
+            SupabaseClient.client
+                .from("profile_photos")
+                .update({
+                    set("photo_path", newPath)
+                }) {
+                    filter {
+                        eq("id", photo.id)
+                        eq("user_id", userId)
+                    }
+                }
+        } catch (e: Exception) {
+            runCatching {
+                bucket.delete(newPath)
+            }
+            throw e
+        }
+
+        runCatching {
+            bucket.delete(photo.photoPath)
+        }
+    }
+
     suspend fun deletePhoto(photoId: String) {
         val userId = currentUserId()
 
         val photo = getPhotos(userId).firstOrNull {
             it.id == photoId
         } ?: error("Photo not found.")
+
+        require(photo.photoType != "main") {
+            "Your main profile photo is required and cannot be removed."
+        }
 
         SupabaseClient.client
             .from("profile_photos")
