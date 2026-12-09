@@ -74,8 +74,24 @@ fun DiscoveryScreen(
         mutableStateOf<Long?>(null)
     }
 
+    var receivedLikes by remember {
+        mutableStateOf<List<ReceivedMemberLike>>(emptyList())
+    }
+
     var showPremiumPrompt by remember {
         mutableStateOf(false)
+    }
+
+    var showReceivedLikesDialog by remember {
+        mutableStateOf(false)
+    }
+
+    var loadingReceivedLikes by remember {
+        mutableStateOf(false)
+    }
+
+    var receivedLikesError by remember {
+        mutableStateOf("")
     }
 
     var loading by remember {
@@ -145,6 +161,37 @@ fun DiscoveryScreen(
         }
     }
 
+    fun openReceivedLikes() {
+        if (loadingReceivedLikes) return
+
+        scope.launch {
+            loadingReceivedLikes = true
+            receivedLikesError = ""
+
+            try {
+                val result = LikesRepository.getMyReceivedLikes()
+                receivedLikes = result
+                showReceivedLikesDialog = true
+            } catch (e: Exception) {
+                val message = e.message ?: ""
+
+                if (
+                    message.contains(
+                        "PREMIUM_REQUIRED",
+                        ignoreCase = true
+                    )
+                ) {
+                    showPremiumPrompt = true
+                } else {
+                    receivedLikesError =
+                        "Unable to load your likes. Please try again."
+                }
+            } finally {
+                loadingReceivedLikes = false
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         loadMembers()
     }
@@ -173,10 +220,52 @@ fun DiscoveryScreen(
                         showPremiumPrompt = false
                     }
                 ) {
+                    Text("Got it", color = DiscoveryPink)
+                }
+            },
+            containerColor = Color.White
+        )
+    }
+
+    if (showReceivedLikesDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showReceivedLikesDialog = false
+            },
+            title = {
+                Text(
+                    "People who liked you",
+                    color = DiscoveryInk,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                if (receivedLikes.isEmpty()) {
                     Text(
-                        "Got it",
-                        color = DiscoveryPink
+                        "Nobody has liked your profile yet. Check back later.",
+                        color = DiscoveryMuted
                     )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.height(380.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(
+                            items = receivedLikes,
+                            key = { it.fromUser }
+                        ) { person ->
+                            ReceivedLikeCard(person)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showReceivedLikesDialog = false
+                    }
+                ) {
+                    Text("Close", color = DiscoveryPink)
                 }
             },
             containerColor = Color.White
@@ -216,10 +305,7 @@ fun DiscoveryScreen(
             }
 
             TextButton(onClick = onOpenProfile) {
-                Text(
-                    text = "My profile",
-                    color = DiscoveryPink
-                )
+                Text("My profile", color = DiscoveryPink)
             }
         }
 
@@ -238,17 +324,11 @@ fun DiscoveryScreen(
                 },
                 enabled = !loading
             ) {
-                Text(
-                    text = "Refresh profiles",
-                    color = DiscoveryPink
-                )
+                Text("Refresh profiles", color = DiscoveryPink)
             }
 
             TextButton(onClick = onVerify) {
-                Text(
-                    text = "Verify identity",
-                    color = DiscoveryPink
-                )
+                Text("Verify identity", color = DiscoveryPink)
             }
         }
 
@@ -293,18 +373,39 @@ fun DiscoveryScreen(
                         fontSize = 13.sp,
                         color = DiscoveryMuted
                     )
+
+                    if (receivedLikesError.isNotBlank()) {
+                        Spacer(Modifier.height(5.dp))
+
+                        Text(
+                            text = receivedLikesError,
+                            fontSize = 11.sp,
+                            color = Color.Red
+                        )
+                    }
                 }
 
                 TextButton(
                     onClick = {
-                        showPremiumPrompt = true
-                    }
+                        openReceivedLikes()
+                    },
+                    enabled = !loadingReceivedLikes
                 ) {
-                    Text(
-                        text = "View 🔒",
-                        color = DiscoveryPink,
-                        fontWeight = FontWeight.Bold
-                    )
+                    if (loadingReceivedLikes) {
+                        CircularProgressIndicator(
+                            modifier = Modifier
+                                .width(17.dp)
+                                .height(17.dp),
+                            color = DiscoveryPink,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text(
+                            text = "View 🔒",
+                            color = DiscoveryPink,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
@@ -453,6 +554,85 @@ fun DiscoveryScreen(
                         Spacer(Modifier.height(20.dp))
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReceivedLikeCard(
+    person: ReceivedMemberLike
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = DiscoveryBackground
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = person.displayName,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = DiscoveryInk
+                )
+
+                if (person.age != null) {
+                    Spacer(Modifier.width(7.dp))
+
+                    Text(
+                        text = person.age.toString(),
+                        color = DiscoveryMuted,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+
+            if (person.nationality.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+
+                Text(
+                    text = "Nationality: ${person.nationality}",
+                    color = DiscoveryMuted,
+                    fontSize = 12.sp
+                )
+            }
+
+            if (person.country.isNotBlank()) {
+                Spacer(Modifier.height(3.dp))
+
+                Text(
+                    text = "Lives in ${person.country}",
+                    color = DiscoveryMuted,
+                    fontSize = 12.sp
+                )
+            }
+
+            if (person.lookingFor.isNotBlank()) {
+                Spacer(Modifier.height(5.dp))
+
+                Text(
+                    text = "Looking for: ${person.lookingFor}",
+                    color = DiscoveryPink,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            if (person.bio.isNotBlank()) {
+                Spacer(Modifier.height(7.dp))
+
+                Text(
+                    text = person.bio,
+                    color = DiscoveryInk,
+                    fontSize = 13.sp
+                )
             }
         }
     }
@@ -634,9 +814,7 @@ private fun DiscoveryProfileImage(
     }
 
     Box(
-        modifier = modifier.background(
-            Color(0xFFFCE4EC)
-        ),
+        modifier = modifier.background(Color(0xFFFCE4EC)),
         contentAlignment = Alignment.Center
     ) {
         if (imageBitmap != null) {
