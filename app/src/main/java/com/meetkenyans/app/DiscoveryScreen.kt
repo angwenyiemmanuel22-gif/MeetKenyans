@@ -61,11 +61,23 @@ fun DiscoveryScreen(
         mutableStateOf<List<DiscoveryMember>>(emptyList())
     }
 
+    var likedMemberIds by remember {
+        mutableStateOf<Set<String>>(emptySet())
+    }
+
+    var likingMemberIds by remember {
+        mutableStateOf<Set<String>>(emptySet())
+    }
+
     var loading by remember {
         mutableStateOf(true)
     }
 
     var errorMessage by remember {
+        mutableStateOf("")
+    }
+
+    var likeErrorMessage by remember {
         mutableStateOf("")
     }
 
@@ -77,11 +89,44 @@ fun DiscoveryScreen(
 
         try {
             members = DiscoveryRepository.getDiscoverableMembers()
+
+            likedMemberIds = try {
+                LikesRepository.getMySentLikes()
+                    .map { it.toUser }
+                    .toSet()
+            } catch (_: Exception) {
+                emptySet()
+            }
         } catch (e: Exception) {
             errorMessage = e.message
                 ?: "Unable to load members. Please try again."
         } finally {
             loading = false
+        }
+    }
+
+    fun likeMember(memberUserId: String) {
+        if (
+            memberUserId in likedMemberIds ||
+            memberUserId in likingMemberIds
+        ) {
+            return
+        }
+
+        scope.launch {
+            likingMemberIds = likingMemberIds + memberUserId
+            likeErrorMessage = ""
+
+            try {
+                LikesRepository.likeMember(memberUserId)
+
+                likedMemberIds = likedMemberIds + memberUserId
+            } catch (e: Exception) {
+                likeErrorMessage = e.message
+                    ?: "Unable to send like. Please try again."
+            } finally {
+                likingMemberIds = likingMemberIds - memberUserId
+            }
         }
     }
 
@@ -156,6 +201,18 @@ fun DiscoveryScreen(
                     color = DiscoveryPink
                 )
             }
+        }
+
+        if (likeErrorMessage.isNotBlank()) {
+            Text(
+                text = likeErrorMessage,
+                color = Color.Red,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(
+                    horizontal = 18.dp,
+                    vertical = 4.dp
+                )
+            )
         }
 
         when {
@@ -277,7 +334,12 @@ fun DiscoveryScreen(
                         key = { it.userId }
                     ) { member ->
                         DiscoveryMemberCard(
-                            member = member
+                            member = member,
+                            alreadyLiked = member.userId in likedMemberIds,
+                            isLiking = member.userId in likingMemberIds,
+                            onLike = {
+                                likeMember(member.userId)
+                            }
                         )
                     }
 
@@ -292,7 +354,10 @@ fun DiscoveryScreen(
 
 @Composable
 private fun DiscoveryMemberCard(
-    member: DiscoveryMember
+    member: DiscoveryMember,
+    alreadyLiked: Boolean,
+    isLiking: Boolean,
+    onLike: () -> Unit
 ) {
     val mainPhoto = member.mainPhoto
 
@@ -381,6 +446,44 @@ private fun DiscoveryMemberCard(
                         color = DiscoveryInk,
                         fontSize = 14.sp
                     )
+                }
+
+                Spacer(Modifier.height(18.dp))
+
+                Button(
+                    onClick = onLike,
+                    enabled = !alreadyLiked && !isLiking,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = DiscoveryPink,
+                        disabledContainerColor = Color(0xFFF3D5E2),
+                        disabledContentColor = DiscoveryPink
+                    )
+                ) {
+                    when {
+                        isLiking -> {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .width(18.dp)
+                                    .height(18.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp
+                            )
+
+                            Spacer(Modifier.width(8.dp))
+
+                            Text("Sending...")
+                        }
+
+                        alreadyLiked -> {
+                            Text("Liked")
+                        }
+
+                        else -> {
+                            Text("Like")
+                        }
+                    }
                 }
             }
         }
