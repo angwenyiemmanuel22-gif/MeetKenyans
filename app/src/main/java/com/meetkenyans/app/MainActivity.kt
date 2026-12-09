@@ -32,14 +32,14 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 
-private val Purple = Color(0xFFB3263E)
-private val Pink = Color(0xFFD6A84F)
-private val Ink = Color(0xFFF1F1F3)
-private val Soft = Color(0xFF101319)
-private val DarkCard = Color(0xFF1B2029)
-private val MutedText = Color(0xFFA6ABB5)
-private val Gold = Color(0xFFD6A84F)
-private val KenyanRed = Color(0xFFB3263E)
+private val Purple = Color(0xFFC2185B)
+private val Pink = Color(0xFFF8BBD0)
+private val Ink = Color(0xFF352334)
+private val Soft = Color(0xFFFFF5FA)
+private val DarkCard = Color.White
+private val MutedText = Color(0xFF806D7A)
+private val Gold = Color(0xFFD81B60)
+private val KenyanRed = Color(0xFFC2185B)
 
 data class CountryInfo(val code: String, val name: String, val callingCode: String)
 
@@ -115,19 +115,19 @@ fun MeetKenyansApp(authenticated: Boolean, onAuthenticated: () -> Unit) {
     var showWelcome by remember { mutableStateOf(!authenticated) }
 
     MaterialTheme(
-        colorScheme = darkColorScheme(
+        colorScheme = lightColorScheme(
             primary = Purple,
             onPrimary = Color.White,
-            secondary = Gold,
-            onSecondary = Color(0xFF171717),
+            secondary = Pink,
+            onSecondary = Ink,
             background = Soft,
             onBackground = Ink,
-            surface = DarkCard,
+            surface = Color.White,
             onSurface = Ink,
-            surfaceVariant = Color(0xFF252C37),
+            surfaceVariant = Color(0xFFFCE4EC),
             onSurfaceVariant = MutedText,
-            outline = Color(0xFF414957),
-            error = Color(0xFFFF6B6B)
+            outline = Color(0xFFE7C8D5),
+            error = Color(0xFFB3261E)
         )
     ) {
         Surface(
@@ -151,9 +151,9 @@ fun WelcomeScreen(onStart: () -> Unit) {
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        Color(0xFF080B12),
-                        Color(0xFF151C29),
-                        Color(0xFF35151E)
+                        Color(0xFFFFF5FA),
+                        Color(0xFFFCE4EC),
+                        Color(0xFFF8BBD0)
                     )
                 )
             )
@@ -161,13 +161,13 @@ fun WelcomeScreen(onStart: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("♥", fontSize = 76.sp, color = Gold)
+            Text("♥", fontSize = 76.sp, color = Purple)
             Spacer(Modifier.height(18.dp))
             Text(
                 "Meet Kenyans",
                 fontSize = 34.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = Ink
             )
             Spacer(Modifier.height(10.dp))
             Text(
@@ -215,7 +215,7 @@ fun CountryPickerField(
             readOnly = true,
             label = { Text(label) },
             placeholder = { Text("Choose a country") },
-            trailingIcon = { Text("▼", color = Gold) },
+            trailingIcon = { Text("▼", color = Purple) },
             modifier = Modifier.fillMaxWidth()
         )
         Box(Modifier.matchParentSize().clickable { showDialog = true })
@@ -274,7 +274,7 @@ fun CountryPickerDialog(
                                 .padding(vertical = 12.dp, horizontal = 8.dp),
                             color = Ink
                         )
-                        HorizontalDivider(color = Color(0xFF343B46))
+                        HorizontalDivider(color = Color(0xFFF1D5E0))
                     }
                 }
                 if (filtered.isEmpty()) {
@@ -361,14 +361,14 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                     weekdayContentColor = MutedText,
                     subheadContentColor = MutedText,
                     yearContentColor = Ink,
-                    currentYearContentColor = Gold,
+                    currentYearContentColor = Purple,
                     selectedYearContainerColor = KenyanRed,
                     selectedYearContentColor = Color.White,
                     dayContentColor = Ink,
                     selectedDayContainerColor = KenyanRed,
                     selectedDayContentColor = Color.White,
-                    todayContentColor = Gold,
-                    todayDateBorderColor = Gold
+                    todayContentColor = Purple,
+                    todayDateBorderColor = Purple
                 )
             )
         }
@@ -383,7 +383,7 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Spacer(Modifier.height(22.dp))
-        Text("♥", fontSize = 48.sp, color = Gold)
+        Text("♥", fontSize = 48.sp, color = Purple)
         Text(
             if (isRegister) "Create your account" else "Welcome back",
             fontSize = 27.sp,
@@ -537,7 +537,7 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                     message.startsWith("Error:") ||
                     message.startsWith("Configuration error:") ||
                     message.startsWith("App initialization error:")
-                ) Color(0xFFFF7777) else Gold,
+                ) Color(0xFFB3261E) else Purple,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 12.dp)
@@ -733,7 +733,7 @@ fun OptionalVerificationIntro(onSkip: () -> Unit, onNext: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Spacer(Modifier.weight(1f))
-        Text("♥", fontSize = 64.sp, color = Gold)
+        Text("♥", fontSize = 64.sp, color = Purple)
         Spacer(Modifier.height(22.dp))
         Text(
             "Verify your identity",
@@ -807,7 +807,7 @@ fun IdentityDocumentChoiceScreen(
                     .clickable { selectedDocument = option },
                 colors = CardDefaults.cardColors(
                     containerColor = if (selectedDocument == option) {
-                        Color(0xFF38232C)
+                        Color(0xFFFCE4EC)
                     } else {
                         DarkCard
                     }
@@ -884,7 +884,7 @@ fun IdentityDocumentConfirmationScreen(
         Text(
             "Selected document: $selectedDocument",
             fontWeight = FontWeight.Bold,
-            color = Gold
+            color = Purple
         )
         Spacer(Modifier.height(18.dp))
         Text(
