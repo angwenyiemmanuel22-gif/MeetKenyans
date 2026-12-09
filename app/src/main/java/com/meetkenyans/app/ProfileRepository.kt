@@ -25,11 +25,11 @@ data class MemberProfile(
 
 object ProfileRepository {
 
-    suspend fun hasProfile(): Boolean {
+    suspend fun getCurrentProfile(): MemberProfile? {
         val user = SupabaseClient.client.auth.currentUserOrNull()
-            ?: error("Please sign in before checking your profile.")
+            ?: error("Please sign in before loading your profile.")
 
-        val profiles = SupabaseClient.client
+        return SupabaseClient.client
             .from("profiles")
             .select {
                 filter {
@@ -37,8 +37,11 @@ object ProfileRepository {
                 }
             }
             .decodeList<MemberProfile>()
+            .firstOrNull()
+    }
 
-        return profiles.isNotEmpty()
+    suspend fun hasProfile(): Boolean {
+        return getCurrentProfile() != null
     }
 
     suspend fun saveProfile(
