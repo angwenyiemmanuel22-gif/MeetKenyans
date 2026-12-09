@@ -57,6 +57,7 @@ fun ProfileSetupScreen(
     var username by remember { mutableStateOf("") }
     var bio by remember { mutableStateOf("") }
 
+    var hasExistingProfile by remember { mutableStateOf(false) }
     var loadingProfile by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
@@ -84,6 +85,23 @@ fun ProfileSetupScreen(
                     ?.contentOrNull
                     ?: ""
 
+                val savedProfile = ProfileRepository.getCurrentProfile()
+
+                if (savedProfile != null) {
+                    hasExistingProfile = true
+                    username = savedProfile.displayName
+                    bio = savedProfile.bio
+                    interestedIn = savedProfile.interestedIn
+
+                    if (gender.isBlank()) {
+                        gender = savedProfile.gender
+                    }
+
+                    if (country.isBlank()) {
+                        country = savedProfile.country
+                    }
+                }
+
                 if (gender.isBlank() || country.isBlank()) {
                     errorMessage =
                         "Your registration details could not be loaded. Please contact support."
@@ -91,7 +109,7 @@ fun ProfileSetupScreen(
             }
         } catch (e: Exception) {
             errorMessage =
-                e.message ?: "Could not load your registration details."
+                e.message ?: "Could not load your profile details."
         } finally {
             loadingProfile = false
         }
@@ -109,7 +127,11 @@ fun ProfileSetupScreen(
             horizontalAlignment = Alignment.Start
         ) {
             Text(
-                text = "Create your profile",
+                text = if (hasExistingProfile) {
+                    "Edit your profile"
+                } else {
+                    "Create your profile"
+                },
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
                 color = ProfileInk
@@ -128,7 +150,7 @@ fun ProfileSetupScreen(
             if (loadingProfile) {
                 CircularProgressIndicator(color = ProfilePurple)
                 Spacer(modifier = Modifier.height(12.dp))
-                Text("Loading your registration details...")
+                Text("Loading your profile...")
             } else {
                 Text(
                     text = "1. Your gender",
@@ -331,7 +353,11 @@ fun ProfileSetupScreen(
                         Text("Saving...")
                     } else {
                         Text(
-                            text = "Save profile",
+                            text = if (hasExistingProfile) {
+                                "Update profile"
+                            } else {
+                                "Save profile"
+                            },
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
