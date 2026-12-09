@@ -3,8 +3,7 @@ package com.meetkenyans.app
 
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
-import io.github.jan.supabase.postgrest.query.Order
-import io.github.jan.supabase.postgrest.query.filter.FilterOperator
+import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -45,11 +44,6 @@ class MessagingRepository {
             ?: throw IllegalStateException("You must be logged in.")
     }
 
-    /**
-     * Sends a message through the secure Supabase RPC.
-     * The backend checks safety, match status and wallet balance,
-     * then charges 3 coins only when the message is accepted.
-     */
     suspend fun sendMessage(
         receiverId: String,
         content: String
@@ -70,19 +64,17 @@ class MessagingRepository {
 
         currentUserId()
 
-        return client.postgrest.rpc(
-            function = "send_paid_message",
-            parameters = buildJsonObject {
-                put("p_receiver_id", receiverId)
-                put("p_content", cleanContent)
-            }
-        ).decodeAs<SendMessageResult>()
+        return client.postgrest
+            .rpc(
+                "send_paid_message",
+                parameters = buildJsonObject {
+                    put("p_receiver_id", receiverId)
+                    put("p_content", cleanContent)
+                }
+            )
+            .decodeAs<SendMessageResult>()
     }
 
-    /**
-     * Loads messages exchanged between the signed-in user
-     * and another user. Supabase RLS controls access.
-     */
     suspend fun getConversation(
         otherUserId: String
     ): List<ChatMessage> {
