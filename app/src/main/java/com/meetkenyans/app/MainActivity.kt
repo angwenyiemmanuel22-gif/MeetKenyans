@@ -625,16 +625,27 @@ fun MainAppScreen() {
     var checkError by remember { mutableStateOf<String?>(null) }
     var retryKey by remember { mutableIntStateOf(0) }
     var chosenDocument by remember { mutableStateOf("National ID") }
+    var showVerificationAfterProfileSave by remember { mutableStateOf(false) }
 
     LaunchedEffect(retryKey) {
         page = null
         checkError = null
 
         try {
-            page = if (ProfileRepository.hasProfile()) {
-                "home"
-            } else {
+            val savedProfile = ProfileRepository.getCurrentProfile()
+
+            // New accounts continue to the optional verification introduction
+            // after completing their first profile. Existing accounts that
+            // only need to add a missing preference return to Home afterward.
+            showVerificationAfterProfileSave = savedProfile == null
+
+            page = if (
+                savedProfile == null ||
+                savedProfile.interestedIn.isBlank()
+            ) {
                 "profile_setup"
+            } else {
+                "home"
             }
         } catch (e: Exception) {
             checkError = e.message ?: "Could not check your profile."
@@ -712,7 +723,13 @@ fun MainAppScreen() {
         )
 
         "profile_setup" -> ProfileSetupScreen(
-            onSaved = { page = "verification_intro" },
+            onSaved = {
+                page = if (showVerificationAfterProfileSave) {
+                    "verification_intro"
+                } else {
+                    "home"
+                }
+            },
             onBack = { page = "profile" }
         )
 
