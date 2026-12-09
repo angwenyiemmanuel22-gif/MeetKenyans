@@ -3,6 +3,7 @@ package com.meetkenyans.app
 
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -37,10 +38,6 @@ object LikesRepository {
             ?: error("Please sign in first.")
     }
 
-    /**
-     * Returns only the number of people who liked the signed-in member.
-     * The database function does not return the identities of those people.
-     */
     suspend fun getMyReceivedLikeCount(): Long {
         currentUserId()
 
