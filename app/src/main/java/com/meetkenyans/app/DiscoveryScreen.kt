@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -69,6 +70,14 @@ fun DiscoveryScreen(
         mutableStateOf<Set<String>>(emptySet())
     }
 
+    var receivedLikeCount by remember {
+        mutableStateOf<Long?>(null)
+    }
+
+    var showPremiumPrompt by remember {
+        mutableStateOf(false)
+    }
+
     var loading by remember {
         mutableStateOf(true)
     }
@@ -86,6 +95,7 @@ fun DiscoveryScreen(
     suspend fun loadMembers() {
         loading = true
         errorMessage = ""
+        likeErrorMessage = ""
 
         try {
             members = DiscoveryRepository.getDiscoverableMembers()
@@ -96,6 +106,12 @@ fun DiscoveryScreen(
                     .toSet()
             } catch (_: Exception) {
                 emptySet()
+            }
+
+            receivedLikeCount = try {
+                LikesRepository.getMyReceivedLikeCount()
+            } catch (_: Exception) {
+                null
             }
         } catch (e: Exception) {
             errorMessage = e.message
@@ -119,7 +135,6 @@ fun DiscoveryScreen(
 
             try {
                 LikesRepository.likeMember(memberUserId)
-
                 likedMemberIds = likedMemberIds + memberUserId
             } catch (e: Exception) {
                 likeErrorMessage = e.message
@@ -132,6 +147,40 @@ fun DiscoveryScreen(
 
     LaunchedEffect(Unit) {
         loadMembers()
+    }
+
+    if (showPremiumPrompt) {
+        AlertDialog(
+            onDismissRequest = {
+                showPremiumPrompt = false
+            },
+            title = {
+                Text(
+                    "Unlock who likes you",
+                    color = DiscoveryInk,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    "Viewing the profiles of people who liked you is a Premium feature. Premium upgrades are not available yet.",
+                    color = DiscoveryMuted
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showPremiumPrompt = false
+                    }
+                ) {
+                    Text(
+                        "Got it",
+                        color = DiscoveryPink
+                    )
+                }
+            },
+            containerColor = Color.White
+        )
     }
 
     Column(
@@ -200,6 +249,63 @@ fun DiscoveryScreen(
                     text = "Verify identity",
                     color = DiscoveryPink
                 )
+            }
+        }
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = 14.dp,
+                    vertical = 6.dp
+                ),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = Color.White
+            ),
+            elevation = CardDefaults.cardElevation(
+                defaultElevation = 2.dp
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = "People who liked you",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DiscoveryInk
+                    )
+
+                    Spacer(Modifier.height(5.dp))
+
+                    Text(
+                        text = receivedLikeCount?.let {
+                            "$it people liked your profile"
+                        } ?: "Your likes count is unavailable",
+                        fontSize = 13.sp,
+                        color = DiscoveryMuted
+                    )
+                }
+
+                TextButton(
+                    onClick = {
+                        showPremiumPrompt = true
+                    }
+                ) {
+                    Text(
+                        text = "View 🔒",
+                        color = DiscoveryPink,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
 
