@@ -1,3 +1,4 @@
+
 package com.meetkenyans.app
 
 import android.content.Intent
@@ -438,7 +439,9 @@ fun MainAppScreen() {
     var checkError by remember { mutableStateOf<String?>(null) }
     var retryKey by remember { mutableIntStateOf(0) }
     var chosenDocument by remember { mutableStateOf("National ID") }
-    var showVerificationAfterProfileSave by remember { mutableStateOf(false) }
+    var profileSetupIsInitial by remember { mutableStateOf(false) }
+    var verificationReturnPage by remember { mutableStateOf("home") }
+    val scope = rememberCoroutineScope()
     var selectedChatUserId by remember { mutableStateOf("") }
     var selectedChatDisplayName by remember { mutableStateOf("") }
 
@@ -447,8 +450,18 @@ fun MainAppScreen() {
         checkError = null
         try {
             val savedProfile = ProfileRepository.getCurrentProfile()
-            showVerificationAfterProfileSave = savedProfile == null
-            page = if (savedProfile == null || savedProfile.interestedIn.isBlank()) "profile_setup" else "home"
+            val needsProfileSetup = savedProfile == null ||
+                !savedProfile.onboardingCompleted ||
+                savedProfile.interestedIn.isBlank()
+
+            profileSetupIsInitial = needsProfileSetup
+            verificationReturnPage = "home"
+
+            page = when {
+                needsProfileSetup -> "profile_setup"
+                savedProfile != null && !savedProfile.verificationIntroSeen -> "verification_intro"
+                else -> "home"
+            }
         } catch (e: Exception) {
             checkError = e.message ?: "Could not check your profile."
         }
@@ -480,6 +493,17 @@ fun MainAppScreen() {
         return
     }
 
+    fun completeVerificationIntro(destination: String) {
+        scope.launch {
+            try {
+                ProfileRepository.markVerificationIntroSeen()
+                page = destination
+            } catch (e: Exception) {
+                checkError = e.message ?: "Could not save your verification choice."
+            }
+        }
+    }
+
     val rootTab = page in setOf("home", "chats", "likes", "profile")
 
     @Composable
@@ -487,8 +511,8 @@ fun MainAppScreen() {
         Box(modifier.fillMaxSize()) {
             when (page) {
                 "verification_intro" -> OptionalVerificationIntro(
-                    onSkip = { page = "home" },
-                    onNext = { page = "document_choice" }
+                    onSkip = { completeVerificationIntro(verificationReturnPage) },
+                    onNext = { completeVerificationIntro("document_choice") }
                 )
                 "document_choice" -> IdentityDocumentChoiceScreen(
                     onBack = { page = "verification_intro" },
@@ -497,21 +521,34 @@ fun MainAppScreen() {
                 "document_confirmation" -> IdentityDocumentConfirmationScreen(
                     selectedDocument = chosenDocument,
                     onBack = { page = "document_choice" },
-                    onDone = { page = "home" }
+                    onDone = { page = verificationReturnPage }
                 )
                 "profile" -> ProfileScreen(
-                    onVerify = { page = "verification_intro" },
+                    onVerify = {
+                        verificationReturnPage = "profile"
+                        page = "verification_intro"
+                    },
                     onHome = { page = "home" },
-                    onEditProfile = { page = "profile_setup" },
+                    onEditProfile = {
+                        profileSetupIsInitial = false
+                        page = "profile_setup"
+                    },
                     onManageBlockedUsers = { page = "blocked_users" },
                     showBackButton = false
                 )
                 "blocked_users" -> BlockedUsersScreen(onBack = { page = "profile" })
                 "profile_setup" -> ProfileSetupScreen(
                     onSaved = {
-                        page = if (showVerificationAfterProfileSave) "verification_intro" else "home"
+                        if (profileSetupIsInitial) {
+                            verificationReturnPage = "home"
+                            page = "verification_intro"
+                        } else {
+                            page = "profile"
+                        }
                     },
-                    onBack = { page = "profile" }
+                    onBack = {
+                        page = if (profileSetupIsInitial) "profile_setup" else "profile"
+                    }
                 )
                 "conversation" -> ConversationScreen(
                     otherUserId = selectedChatUserId,
@@ -529,7 +566,10 @@ fun MainAppScreen() {
                 "likes" -> LikesScreen()
                 else -> DiscoveryScreen(
                     onOpenProfile = { page = "profile" },
-                    onVerify = { page = "verification_intro" },
+                    onVerify = {
+                        verificationReturnPage = "home"
+                        page = "verification_intro"
+                    },
                     onOpenMessages = { page = "chats" }
                 )
             }
