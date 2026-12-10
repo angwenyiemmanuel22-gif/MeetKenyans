@@ -10,20 +10,15 @@ import kotlinx.serialization.Serializable
 data class DiscoveryProfileRecord(
     @SerialName("user_id")
     val userId: String,
-
     @SerialName("display_name")
     val displayName: String,
-
     val bio: String = "",
     val country: String = "",
     val gender: String = "",
-
     @SerialName("interested_in")
     val interestedIn: String = "",
-
     @SerialName("looking_for")
     val lookingFor: String = "Dating",
-
     val nationality: String = "",
     val age: Int? = null
 )
@@ -63,6 +58,8 @@ object DiscoveryRepository {
         val myProfile = ProfileRepository.getCurrentProfile()
             ?: error("Complete your profile before discovering members.")
 
+        val blockedUserIds = SafetyRepository.getMyBlockedUserIds()
+
         val profiles = SupabaseClient.client
             .from("profiles")
             .select()
@@ -71,6 +68,7 @@ object DiscoveryRepository {
         val eligibleProfiles = profiles
             .filter { candidate ->
                 candidate.userId != currentUser.id &&
+                    candidate.userId !in blockedUserIds &&
                     candidate.displayName.isNotBlank() &&
                     matchesPreferences(
                         myGender = myProfile.gender,
