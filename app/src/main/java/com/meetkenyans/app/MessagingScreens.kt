@@ -22,6 +22,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
 
 private val ChatPink = Color(0xFFC2185B)
 private val ChatBackground = Color(0xFFFFF5FA)
@@ -50,8 +54,34 @@ private data class ChatProfileRecord(
 data class ChatListMember(
     val userId: String,
     val displayName: String,
-    val matchedAt: String
+    val matchedAt: String,
+    val lastMessagePreview: String? = null,
+    val lastMessageAt: String? = null
 )
+
+private fun formatChatTimestamp(timestamp: String?): String {
+    if (timestamp.isNullOrBlank()) return ""
+
+    return runCatching {
+        val rawTimestamp = timestamp.take(19)
+        val parsed = SimpleDateFormat(
+            "yyyy-MM-dd'T'HH:mm:ss",
+            Locale.US
+        ).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.parse(rawTimestamp) ?: return@runCatching ""
+
+        val now = Calendar.getInstance()
+        val messageDate = Calendar.getInstance().apply { time = parsed }
+
+        val sameDay =
+            now.get(Calendar.YEAR) == messageDate.get(Calendar.YEAR) &&
+            now.get(Calendar.DAY_OF_YEAR) == messageDate.get(Calendar.DAY_OF_YEAR)
+
+        val pattern = if (sameDay) "h:mm a" else "MMM d"
+        SimpleDateFormat(pattern, Locale.getDefault()).format(parsed)
+    }.getOrDefault("")
+}
 
 object ChatListRepository {
 
@@ -66,6 +96,36 @@ object ChatListRepository {
             .decodeList<ChatMatchRecord>()
             .filter {
                 it.user1Id == myUserId || it.user2Id == myUserId
+            }
+
+        val sentMessages = client
+            .from("messages")
+            .select {
+                filter {
+                    eq("sender_id", myUserId)
+                }
+            }
+            .decodeList<ChatMessage>()
+
+        val receivedMessages = client
+            .from("messages")
+            .select {
+                filter {
+                    eq("receiver_id", myUserId)
+                }
+            }
+            .decodeList<ChatMessage>()
+
+        val latestMessageByUser = (sentMessages + receivedMessages)
+            .groupBy { message ->
+                if (message.senderId == myUserId) {
+                    message.receiverId
+                } else {
+                    message.senderId
+                }
+            }
+            .mapValues { (_, userMessages) ->
+                userMessages.maxByOrNull { it.createdAt }
             }
 
         return matches.mapNotNull { match ->
@@ -87,14 +147,37 @@ object ChatListRepository {
                     .firstOrNull()
 
                 profile?.let {
+                    val latestMessage = latestMessageByUser[otherUserId]
+
+                    val preview = latestMessage?.content?.let { content ->
+                        val prefix = if (latestMessage.senderId == myUserId) {
+                            "You: "
+                        } else {
+                            ""
+                        }
+
+                        val fullPreview =
+                            prefix + content.replace("\n", " ").trim()
+
+                        if (fullPreview.length > 64) {
+                            fullPreview.take(61) + "..."
+                        } else {
+                            fullPreview
+                        }
+                    }
+
                     ChatListMember(
                         userId = it.userId,
                         displayName = it.displayName,
-                        matchedAt = match.createdAt
+                        matchedAt = match.createdAt,
+                        lastMessagePreview = preview,
+                        lastMessageAt = latestMessage?.createdAt
                     )
                 }
             }.getOrNull()
-        }.sortedByDescending { it.matchedAt }
+        }.sortedByDescending {
+            it.lastMessageAt ?: it.matchedAt
+        }
     }
 }
 
@@ -297,13 +380,32 @@ fun MessagingScreen(
                                     )
 
                                     Text(
-                                        "You matched. Say hello!",
+                                        member.lastMessagePreview
+                                            ?: "You matched. Say hello!",
                                         color = ChatMuted,
-                                        fontSize = 13.sp
+                                        fontSize = 13.sp,
+                                        maxLines = 1
                                     )
                                 }
 
-                                Text("›", color = ChatPink, fontSize = 28.sp)
+                                Column(
+                                    horizontalAlignment = Alignment.End
+                                ) {
+                                    Text(
+                                        formatChatTimestamp(
+                                            member.lastMessageAt
+                                                ?: member.matchedAt
+                                        ),
+                                        color = ChatMuted,
+                                        fontSize = 11.sp
+                                    )
+
+                                    Text(
+                                        "›",
+                                        color = ChatPink,
+                                        fontSize = 24.sp
+                                    )
+                                }
                             }
                         }
                     }
@@ -400,6 +502,7 @@ fun ConversationScreen(
 
                 if (result.status.equals("sent", ignoreCase = true)) {
                     draft = ""
+
                     balanceMessage = result.remainingCoins?.let {
                         "Message sent. Remaining coins: $it"
                     } ?: "Message sent. 3 coins charged."
@@ -530,7 +633,10 @@ fun ConversationScreen(
         if (balanceMessage.isNotBlank()) {
             Text(
                 balanceMessage,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                modifier = Modifier.padding(
+                    horizontal = 14.dp,
+                    vertical = 4.dp
+                ),
                 color = ChatPink,
                 fontSize = 12.sp
             )
@@ -539,7 +645,10 @@ fun ConversationScreen(
         if (error.isNotBlank() && messages.isNotEmpty()) {
             Text(
                 error,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                modifier = Modifier.padding(
+                    horizontal = 14.dp,
+                    vertical = 4.dp
+                ),
                 color = MaterialTheme.colorScheme.error,
                 fontSize = 12.sp
             )
@@ -578,6 +687,7 @@ fun ConversationScreen(
                                 fontSize = 14.sp
                             )
                         }
+
                         innerTextField()
                     }
                 }
