@@ -19,7 +19,9 @@ data class ChatMessage(
     val receiverId: String,
     val content: String,
     @SerialName("created_at")
-    val createdAt: String
+    val createdAt: String,
+    @SerialName("read_at")
+    val readAt: String? = null
 )
 
 @Serializable
