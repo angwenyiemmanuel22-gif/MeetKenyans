@@ -35,6 +35,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
+import java.util.UUID
 
 private val ChatPink = Color(0xFFC2185B)
 private val ChatBackground = Color(0xFFFFF5FA)
@@ -514,6 +515,15 @@ fun ConversationScreen(
         mutableStateOf("")
     }
 
+    // Keep the same request ID when retrying the same message.
+    var pendingRequestId by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    var pendingRequestContent by remember {
+        mutableStateOf<String?>(null)
+    }
+
     suspend fun markConversationRead() {
         SupabaseClient.client.postgrest.rpc(
             "mark_conversation_read",
@@ -589,6 +599,15 @@ fun ConversationScreen(
 
         val messageText = draft.trim()
 
+        // Generate a new ID for a new message.
+        // Reuse the existing ID if this same message is being retried.
+        if (pendingRequestContent != messageText || pendingRequestId == null) {
+            pendingRequestId = UUID.randomUUID().toString()
+            pendingRequestContent = messageText
+        }
+
+        val requestId = pendingRequestId!!
+
         scope.launch {
             sending = true
             error = ""
@@ -596,10 +615,14 @@ fun ConversationScreen(
 
             try {
                 val result = MessagingRepository()
-                    .sendMessage(otherUserId, messageText)
+                    .sendMessage(otherUserId, messageText, requestId)
 
                 if (result.status.equals("sent", ignoreCase = true)) {
                     draft = ""
+
+                    // Clear the ID only after a confirmed successful send.
+                    pendingRequestId = null
+                    pendingRequestContent = null
 
                     balanceMessage = result.remainingCoins?.let {
                         "Message sent. Remaining coins: $it"
@@ -626,6 +649,7 @@ fun ConversationScreen(
                     }
                 }
             } catch (e: Exception) {
+                // Keep the request ID so retrying this message cannot charge twice.
                 error = e.message ?: "Message could not be sent."
             } finally {
                 sending = false
