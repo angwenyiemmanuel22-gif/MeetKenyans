@@ -74,7 +74,6 @@ private suspend fun bitmapToJpeg(bitmap: Bitmap): ByteArray =
             1f,
             maxDimension.toFloat() / maxOf(bitmap.width, bitmap.height)
         )
-
         val resized = if (scale < 1f) {
             Bitmap.createScaledBitmap(
                 bitmap,
@@ -82,17 +81,11 @@ private suspend fun bitmapToJpeg(bitmap: Bitmap): ByteArray =
                 (bitmap.height * scale).toInt().coerceAtLeast(1),
                 true
             )
-        } else {
-            bitmap
-        }
+        } else bitmap
 
         val output = ByteArrayOutputStream()
         resized.compress(Bitmap.CompressFormat.JPEG, 85, output)
-
-        if (resized !== bitmap) {
-            resized.recycle()
-        }
-
+        if (resized !== bitmap) resized.recycle()
         output.toByteArray()
     }
 
@@ -110,7 +103,6 @@ private suspend fun readImageBytes(
             1f,
             maxDimension.toFloat() / maxOf(bitmap.width, bitmap.height)
         )
-
         val resized = if (scale < 1f) {
             Bitmap.createScaledBitmap(
                 bitmap,
@@ -118,43 +110,32 @@ private suspend fun readImageBytes(
                 (bitmap.height * scale).toInt().coerceAtLeast(1),
                 true
             )
-        } else {
-            bitmap
-        }
+        } else bitmap
 
         val output = ByteArrayOutputStream()
         resized.compress(Bitmap.CompressFormat.JPEG, 85, output)
-
-        if (resized !== bitmap) {
-            resized.recycle()
-        }
-
+        if (resized !== bitmap) resized.recycle()
         output.toByteArray()
     } finally {
         bitmap.recycle()
     }
 }
 
-private suspend fun downloadProfileImage(
-    imageUrl: String
-): Bitmap? = withContext(Dispatchers.IO) {
-    var connection: HttpURLConnection? = null
-
-    try {
-        connection = URL(imageUrl).openConnection() as HttpURLConnection
-        connection.connectTimeout = 15000
-        connection.readTimeout = 15000
-        connection.connect()
-
-        connection.inputStream.use {
-            BitmapFactory.decodeStream(it)
+private suspend fun downloadProfileImage(imageUrl: String): Bitmap? =
+    withContext(Dispatchers.IO) {
+        var connection: HttpURLConnection? = null
+        try {
+            connection = URL(imageUrl).openConnection() as HttpURLConnection
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+            connection.connect()
+            connection.inputStream.use { BitmapFactory.decodeStream(it) }
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection?.disconnect()
         }
-    } catch (_: Exception) {
-        null
-    } finally {
-        connection?.disconnect()
     }
-}
 
 @Composable
 fun ProfileSetupScreen(
@@ -187,19 +168,13 @@ fun ProfileSetupScreen(
     suspend fun refreshPhotos() {
         val loadedPhotos = ProfilePhotoRepository.getMyPhotos()
         photos = loadedPhotos
-
         photoBitmaps.clear()
 
         loadedPhotos.forEach { photo ->
             try {
-                val signedUrl = ProfilePhotoRepository.getPhotoUrl(
-                    photo.photoPath
-                )
+                val signedUrl = ProfilePhotoRepository.getPhotoUrl(photo.photoPath)
                 val bitmap = downloadProfileImage(signedUrl)
-
-                if (bitmap != null) {
-                    photoBitmaps[photo.id] = bitmap
-                }
+                if (bitmap != null) photoBitmaps[photo.id] = bitmap
             } catch (_: Exception) {
                 // Keep the photo record; the image can be retried later.
             }
@@ -213,7 +188,6 @@ fun ProfileSetupScreen(
 
         try {
             val bytes = bitmapToJpeg(bitmap)
-
             if (targetPhotoType == "main") {
                 ProfilePhotoRepository.uploadPhoto(
                     imageBytes = bytes,
@@ -230,7 +204,6 @@ fun ProfileSetupScreen(
                     photoType = "additional"
                 )
             }
-
             refreshPhotos()
             photoMessage = "Photo saved successfully."
         } catch (e: Exception) {
@@ -249,10 +222,8 @@ fun ProfileSetupScreen(
                 uploadingPhoto = true
                 photoMessage = ""
                 errorMessage = ""
-
                 try {
                     val bytes = readImageBytes(context, uri)
-
                     if (targetPhotoType == "main") {
                         ProfilePhotoRepository.uploadPhoto(
                             imageBytes = bytes,
@@ -269,7 +240,6 @@ fun ProfileSetupScreen(
                             photoType = "additional"
                         )
                     }
-
                     refreshPhotos()
                     photoMessage = "Photo saved successfully."
                 } catch (e: Exception) {
@@ -296,18 +266,15 @@ fun ProfileSetupScreen(
     LaunchedEffect(Unit) {
         try {
             val user = SupabaseClient.client.auth.currentUserOrNull()
-
             if (user == null) {
                 errorMessage = "Please sign in again to continue."
             } else {
                 val metadata = user.userMetadata
-
                 gender = metadata
                     ?.get("gender")
                     ?.jsonPrimitive
                     ?.contentOrNull
                     ?: ""
-
                 country = metadata
                     ?.get("residence_country")
                     ?.jsonPrimitive
@@ -315,24 +282,16 @@ fun ProfileSetupScreen(
                     ?: ""
 
                 val savedProfile = ProfileRepository.getCurrentProfile()
-
                 if (savedProfile != null) {
                     hasExistingProfile = true
                     username = savedProfile.displayName
                     bio = savedProfile.bio
                     interestedIn = savedProfile.interestedIn
-
-                    if (gender.isBlank()) {
-                        gender = savedProfile.gender
-                    }
-
-                    if (country.isBlank()) {
-                        country = savedProfile.country
-                    }
+                    if (gender.isBlank()) gender = savedProfile.gender
+                    if (country.isBlank()) country = savedProfile.country
                 }
 
                 refreshPhotos()
-
                 if (gender.isBlank() || country.isBlank()) {
                     errorMessage =
                         "Your registration details could not be loaded. Please contact support."
@@ -357,24 +316,17 @@ fun ProfileSetupScreen(
             horizontalAlignment = Alignment.Start
         ) {
             Text(
-                text = if (hasExistingProfile) {
-                    "Edit your profile"
-                } else {
-                    "Create your profile"
-                },
+                text = if (hasExistingProfile) "Edit your profile" else "Create your profile",
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
                 color = ProfileInk
             )
-
             Spacer(modifier = Modifier.height(6.dp))
-
             Text(
                 text = "Tell other members a little about yourself.",
                 color = Color.Gray,
                 fontSize = 15.sp
             )
-
             Spacer(modifier = Modifier.height(24.dp))
 
             if (loadingProfile) {
@@ -388,16 +340,11 @@ fun ProfileSetupScreen(
                     color = ProfileInk,
                     fontSize = 17.sp
                 )
-
                 Spacer(modifier = Modifier.height(8.dp))
 
-                val mainPhoto = photos.firstOrNull {
-                    it.photoType == "main"
-                }
-
+                val mainPhoto = photos.firstOrNull { it.photoType == "main" }
                 if (mainPhoto != null) {
                     val mainBitmap = photoBitmaps[mainPhoto.id]
-
                     if (mainBitmap != null) {
                         Image(
                             bitmap = mainBitmap.asImageBitmap(),
@@ -431,7 +378,6 @@ fun ProfileSetupScreen(
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -445,51 +391,36 @@ fun ProfileSetupScreen(
                         enabled = !uploadingPhoto,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text(
-                            if (mainPhoto == null) "Add main photo"
-                            else "Change main photo"
-                        )
+                        Text(if (mainPhoto == null) "Add main photo" else "Change main photo")
                     }
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
-
                 Text(
                     text = "2. Additional photos (optional)",
                     fontWeight = FontWeight.Bold,
                     color = ProfileInk,
                     fontSize = 17.sp
                 )
-
                 Spacer(modifier = Modifier.height(6.dp))
-
                 Text(
                     text = "You can add up to five more photos. These are optional.",
                     color = Color.Gray,
                     fontSize = 14.sp
                 )
-
                 Spacer(modifier = Modifier.height(12.dp))
 
-                val additionalPhotos = photos.filter {
-                    it.photoType == "additional"
-                }
-
+                val additionalPhotos = photos.filter { it.photoType == "additional" }
                 additionalPhotos.forEach { photo ->
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 12.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = Color.White
-                        ),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp)
-                        ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
                             val bitmap = photoBitmaps[photo.id]
-
                             if (bitmap != null) {
                                 Image(
                                     bitmap = bitmap.asImageBitmap(),
@@ -500,16 +431,11 @@ fun ProfileSetupScreen(
                                     contentScale = ContentScale.Crop
                                 )
                             } else {
-                                BoxPhotoPlaceholder(
-                                    "Photo saved. Image could not be loaded."
-                                )
+                                BoxPhotoPlaceholder("Photo saved. Image could not be loaded.")
                             }
 
                             Spacer(modifier = Modifier.height(8.dp))
-
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(
                                     onClick = {
                                         targetPhotoType = "additional"
@@ -521,14 +447,11 @@ fun ProfileSetupScreen(
                                 ) {
                                     Text("Replace")
                                 }
-
                                 TextButton(
                                     onClick = {
                                         scope.launch {
                                             try {
-                                                ProfilePhotoRepository.deletePhoto(
-                                                    photo.id
-                                                )
+                                                ProfilePhotoRepository.deletePhoto(photo.id)
                                                 refreshPhotos()
                                                 photoMessage = "Photo removed."
                                             } catch (e: Exception) {
@@ -539,10 +462,7 @@ fun ProfileSetupScreen(
                                     },
                                     enabled = !uploadingPhoto
                                 ) {
-                                    Text(
-                                        "Remove",
-                                        color = MaterialTheme.colorScheme.error
-                                    )
+                                    Text("Remove", color = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }
@@ -559,9 +479,7 @@ fun ProfileSetupScreen(
                         enabled = !uploadingPhoto,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            "Add another photo (${additionalPhotos.size}/5)"
-                        )
+                        Text("Add another photo (${additionalPhotos.size}/5)")
                     }
                 } else {
                     Text(
@@ -582,23 +500,19 @@ fun ProfileSetupScreen(
                         Text("Uploading photo...")
                     }
                 }
-
                 if (photoMessage.isNotBlank()) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(photoMessage, color = ProfilePurple)
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
-
                 Text(
                     text = "3. Your gender",
                     fontWeight = FontWeight.Bold,
                     color = ProfileInk,
                     fontSize = 17.sp
                 )
-
                 Spacer(modifier = Modifier.height(8.dp))
-
                 OutlinedTextField(
                     value = gender,
                     onValueChange = {},
@@ -609,16 +523,13 @@ fun ProfileSetupScreen(
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))
-
                 Text(
                     text = "4. Who would you like to meet?",
                     fontWeight = FontWeight.Bold,
                     color = ProfileInk,
                     fontSize = 17.sp
                 )
-
                 Spacer(modifier = Modifier.height(12.dp))
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -630,7 +541,6 @@ fun ProfileSetupScreen(
                         modifier = Modifier.weight(1f),
                         onClick = { interestedIn = "Male" }
                     )
-
                     MeetOptionCard(
                         label = "Female",
                         illustration = "👩",
@@ -640,29 +550,14 @@ fun ProfileSetupScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                MeetOptionCard(
-                    label = "Will figure it out later",
-                    illustration = "🤔",
-                    selected = interestedIn == "Will figure it out later",
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        interestedIn = "Will figure it out later"
-                    }
-                )
-
                 Spacer(modifier = Modifier.height(24.dp))
-
                 Text(
                     text = "5. Your current country",
                     fontWeight = FontWeight.Bold,
                     color = ProfileInk,
                     fontSize = 17.sp
                 )
-
                 Spacer(modifier = Modifier.height(8.dp))
-
                 OutlinedTextField(
                     value = country,
                     onValueChange = {},
@@ -673,16 +568,13 @@ fun ProfileSetupScreen(
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))
-
                 Text(
                     text = "6. Choose a username",
                     fontWeight = FontWeight.Bold,
                     color = ProfileInk,
                     fontSize = 17.sp
                 )
-
                 Spacer(modifier = Modifier.height(8.dp))
-
                 OutlinedTextField(
                     value = username,
                     onValueChange = {
@@ -691,37 +583,29 @@ fun ProfileSetupScreen(
                     },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Username") },
-                    placeholder = {
-                        Text("What should people call you?")
-                    },
+                    placeholder = { Text("What should people call you?") },
                     singleLine = true
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))
-
                 Text(
                     text = "7. Profile bio",
                     fontWeight = FontWeight.Bold,
                     color = ProfileInk,
                     fontSize = 17.sp
                 )
-
                 Spacer(modifier = Modifier.height(8.dp))
-
                 OutlinedTextField(
                     value = bio,
                     onValueChange = { bio = it },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("About yourself") },
-                    placeholder = {
-                        Text("Write something interesting about yourself...")
-                    },
+                    placeholder = { Text("Write something interesting about yourself...") },
                     minLines = 4,
                     maxLines = 6
                 )
 
                 Spacer(modifier = Modifier.height(20.dp))
-
                 if (errorMessage.isNotBlank()) {
                     Text(
                         text = errorMessage,
@@ -738,26 +622,18 @@ fun ProfileSetupScreen(
                                 errorMessage =
                                     "Please add your main profile photo before continuing."
                             }
-
                             gender.isBlank() || country.isBlank() -> {
-                                errorMessage =
-                                    "Your registration details are missing."
+                                errorMessage = "Your registration details are missing."
                             }
-
                             interestedIn.isBlank() -> {
-                                errorMessage =
-                                    "Please choose who you would like to meet."
+                                errorMessage = "Please choose who you would like to meet."
                             }
-
                             username.trim().length < 3 -> {
-                                errorMessage =
-                                    "Your username must have at least 3 characters."
+                                errorMessage = "Your username must have at least 3 characters."
                             }
-
                             else -> {
                                 saving = true
                                 errorMessage = ""
-
                                 scope.launch {
                                     try {
                                         ProfileRepository.saveProfile(
@@ -779,12 +655,8 @@ fun ProfileSetupScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp),
-                    enabled = !saving &&
-                        !loadingProfile &&
-                        !uploadingPhoto,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ProfilePurple
-                    ),
+                    enabled = !saving && !loadingProfile && !uploadingPhoto,
+                    colors = ButtonDefaults.buttonColors(containerColor = ProfilePurple),
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     if (saving) {
@@ -796,11 +668,7 @@ fun ProfileSetupScreen(
                         Text("Saving...")
                     } else {
                         Text(
-                            text = if (hasExistingProfile) {
-                                "Update profile"
-                            } else {
-                                "Save profile"
-                            },
+                            text = if (hasExistingProfile) "Update profile" else "Save profile",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -808,7 +676,6 @@ fun ProfileSetupScreen(
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
-
                 Button(
                     onClick = onBack,
                     modifier = Modifier.fillMaxWidth(),
@@ -819,7 +686,6 @@ fun ProfileSetupScreen(
                 ) {
                     Text("Back")
                 }
-
                 Spacer(modifier = Modifier.height(20.dp))
             }
         }
@@ -858,9 +724,7 @@ fun ProfileSetupScreen(
                     ) {
                         Text("Take photo")
                     }
-                    TextButton(
-                        onClick = { showPhotoOptions = false }
-                    ) {
+                    TextButton(onClick = { showPhotoOptions = false }) {
                         Text("Cancel")
                     }
                 }
@@ -881,10 +745,7 @@ private fun BoxPhotoPlaceholder(message: String) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text(
-                text = "📷",
-                fontSize = 30.sp
-            )
+            Text(text = "📷", fontSize = 30.sp)
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = message,
@@ -907,11 +768,7 @@ private fun MeetOptionCard(
         modifier = modifier.clickable { onClick() },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (selected) {
-                Color(0xFFF0E3FF)
-            } else {
-                Color.White
-            }
+            containerColor = if (selected) Color(0xFFF0E3FF) else Color.White
         ),
         border = BorderStroke(
             width = if (selected) 2.dp else 1.dp,
@@ -930,14 +787,8 @@ private fun MeetOptionCard(
                 color = ProfileInk,
                 fontSize = 15.sp
             )
-
             Spacer(modifier = Modifier.height(10.dp))
-
-            Text(
-                text = illustration,
-                fontSize = 42.sp
-            )
-
+            Text(text = illustration, fontSize = 42.sp)
             if (selected) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
