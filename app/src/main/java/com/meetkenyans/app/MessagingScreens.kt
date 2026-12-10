@@ -116,6 +116,30 @@ object ChatListRepository {
                 it.user1Id == myUserId || it.user2Id == myUserId
             }
 
+        // Check every match in both directions using the database function.
+        // This also detects people who blocked the current user.
+        val visibleMatches = mutableListOf<ChatMatchRecord>()
+
+        for (match in matches) {
+            val otherUserId = if (match.user1Id == myUserId) {
+                match.user2Id
+            } else {
+                match.user1Id
+            }
+
+            val isBlocked = client.postgrest.rpc(
+                "is_blocked",
+                parameters = buildJsonObject {
+                    put("first_user", myUserId)
+                    put("second_user", otherUserId)
+                }
+            ).decodeAs<Boolean>()
+
+            if (!isBlocked) {
+                visibleMatches.add(match)
+            }
+        }
+
         val sentMessages = client
             .from("messages")
             .select {
@@ -160,7 +184,7 @@ object ChatListRepository {
                 userMessages.maxByOrNull { it.createdAt }
             }
 
-        return matches.mapNotNull { match ->
+        return visibleMatches.mapNotNull { match ->
             val otherUserId = if (match.user1Id == myUserId) {
                 match.user2Id
             } else {
