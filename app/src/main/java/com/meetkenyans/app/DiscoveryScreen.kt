@@ -23,6 +23,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -107,6 +108,24 @@ fun DiscoveryScreen(
         mutableStateOf("")
     }
 
+    var selectedSafetyMember by remember { mutableStateOf<DiscoveryMember?>(null) }
+    var showSafetyActions by remember { mutableStateOf(false) }
+    var showReportDialog by remember { mutableStateOf(false) }
+    var selectedReportCategory by remember { mutableStateOf("Fake profile") }
+    var reportDetails by remember { mutableStateOf("") }
+    var safetyBusy by remember { mutableStateOf(false) }
+    var safetyError by remember { mutableStateOf("") }
+
+    val reportCategories = listOf(
+        "Fake profile",
+        "Scam or fraud",
+        "Harassment or bullying",
+        "Inappropriate content",
+        "Underage user",
+        "Threats or violence",
+        "Other"
+    )
+
     val scope = rememberCoroutineScope()
 
     suspend fun loadMembers() {
@@ -158,6 +177,63 @@ fun DiscoveryScreen(
                     ?: "Unable to send like. Please try again."
             } finally {
                 likingMemberIds = likingMemberIds - memberUserId
+            }
+        }
+    }
+
+    fun blockSelectedMember() {
+        val member = selectedSafetyMember ?: return
+        if (safetyBusy) return
+
+        scope.launch {
+            safetyBusy = true
+            safetyError = ""
+
+            try {
+                SafetyRepository.blockMember(member.userId)
+
+                members = members.filterNot {
+                    it.userId == member.userId
+                }
+
+                likedMemberIds = likedMemberIds - member.userId
+                likingMemberIds = likingMemberIds - member.userId
+
+                showSafetyActions = false
+                selectedSafetyMember = null
+            } catch (e: Exception) {
+                safetyError = e.message
+                    ?: "Unable to block this member."
+            } finally {
+                safetyBusy = false
+            }
+        }
+    }
+
+    fun submitMemberReport() {
+        val member = selectedSafetyMember ?: return
+        if (safetyBusy) return
+
+        scope.launch {
+            safetyBusy = true
+            safetyError = ""
+
+            try {
+                SafetyRepository.reportMember(
+                    memberUserId = member.userId,
+                    category = selectedReportCategory,
+                    details = reportDetails
+                )
+
+                showReportDialog = false
+                showSafetyActions = false
+                selectedSafetyMember = null
+                reportDetails = ""
+            } catch (e: Exception) {
+                safetyError = e.message
+                    ?: "Unable to submit this report."
+            } finally {
+                safetyBusy = false
             }
         }
     }
@@ -222,6 +298,176 @@ fun DiscoveryScreen(
                     }
                 ) {
                     Text("Got it", color = DiscoveryPink)
+                }
+            },
+            containerColor = Color.White
+        )
+    }
+
+    if (showSafetyActions && selectedSafetyMember != null) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!safetyBusy) {
+                    showSafetyActions = false
+                    selectedSafetyMember = null
+                    safetyError = ""
+                }
+            },
+            title = {
+                Text(
+                    "Safety options",
+                    color = DiscoveryInk,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column {
+                    Text(
+                        "What would you like to do with " +
+                            selectedSafetyMember?.displayName + "?",
+                        color = DiscoveryMuted
+                    )
+
+                    if (safetyError.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(safetyError, color = Color.Red)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSafetyActions = false
+                        showReportDialog = true
+                    },
+                    enabled = !safetyBusy
+                ) {
+                    Text("Report", color = DiscoveryPink)
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        onClick = { blockSelectedMember() },
+                        enabled = !safetyBusy
+                    ) {
+                        Text(
+                            if (safetyBusy) "Please wait..." else "Block",
+                            color = Color.Red
+                        )
+                    }
+
+                    TextButton(
+                        onClick = {
+                            showSafetyActions = false
+                            selectedSafetyMember = null
+                            safetyError = ""
+                        },
+                        enabled = !safetyBusy
+                    ) {
+                        Text("Cancel", color = DiscoveryMuted)
+                    }
+                }
+            },
+            containerColor = Color.White
+        )
+    }
+
+    if (showReportDialog && selectedSafetyMember != null) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!safetyBusy) {
+                    showReportDialog = false
+                    selectedSafetyMember = null
+                    safetyError = ""
+                }
+            },
+            title = {
+                Text(
+                    "Report " + selectedSafetyMember?.displayName,
+                    color = DiscoveryInk,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(modifier = Modifier.height(420.dp)) {
+                    Text("Choose a reason:", color = DiscoveryMuted)
+
+                    Spacer(Modifier.height(8.dp))
+
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        items(reportCategories) { category ->
+                            TextButton(
+                                onClick = {
+                                    selectedReportCategory = category
+                                },
+                                enabled = !safetyBusy,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = (
+                                        if (selectedReportCategory == category) "✓ "
+                                        else ""
+                                    ) + category,
+                                    color = if (
+                                        selectedReportCategory == category
+                                    ) {
+                                        DiscoveryPink
+                                    } else {
+                                        DiscoveryInk
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = reportDetails,
+                        onValueChange = {
+                            if (it.length <= 1000) {
+                                reportDetails = it
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = {
+                            Text("Additional details (optional)")
+                        },
+                        maxLines = 3,
+                        enabled = !safetyBusy
+                    )
+
+                    if (safetyError.isNotBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(safetyError, color = Color.Red)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { submitMemberReport() },
+                    enabled = !safetyBusy
+                ) {
+                    Text(
+                        if (safetyBusy) "Submitting..." else "Submit report",
+                        color = DiscoveryPink
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        if (!safetyBusy) {
+                            showReportDialog = false
+                            selectedSafetyMember = null
+                            safetyError = ""
+                        }
+                    },
+                    enabled = !safetyBusy
+                ) {
+                    Text("Cancel", color = DiscoveryMuted)
                 }
             },
             containerColor = Color.White
@@ -555,6 +801,11 @@ fun DiscoveryScreen(
                             isLiking = member.userId in likingMemberIds,
                             onLike = {
                                 likeMember(member.userId)
+                            },
+                            onSafety = {
+                                selectedSafetyMember = member
+                                safetyError = ""
+                                showSafetyActions = true
                             }
                         )
                     }
@@ -652,7 +903,8 @@ private fun DiscoveryMemberCard(
     member: DiscoveryMember,
     alreadyLiked: Boolean,
     isLiking: Boolean,
-    onLike: () -> Unit
+    onLike: () -> Unit,
+    onSafety: () -> Unit
 ) {
     val mainPhoto = member.mainPhoto
 
@@ -779,6 +1031,13 @@ private fun DiscoveryMemberCard(
                             Text("Like")
                         }
                     }
+                }
+
+                TextButton(
+                    onClick = onSafety,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Report / Block", color = DiscoveryMuted)
                 }
             }
         }
