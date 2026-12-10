@@ -20,7 +20,11 @@ data class MemberProfile(
     @SerialName("interested_in")
     val interestedIn: String,
     @SerialName("looking_for")
-    val lookingFor: String = "Dating"
+    val lookingFor: String = "Dating",
+    @SerialName("onboarding_completed")
+    val onboardingCompleted: Boolean = false,
+    @SerialName("verification_intro_seen")
+    val verificationIntroSeen: Boolean = false
 )
 
 object ProfileRepository {
@@ -52,18 +56,21 @@ object ProfileRepository {
         val user = SupabaseClient.client.auth.currentUserOrNull()
             ?: error("Please sign in before saving your profile.")
 
+        val existingProfile = getCurrentProfile()
         val metadata = user.userMetadata
 
         val gender = metadata
             ?.get("gender")
             ?.jsonPrimitive
             ?.contentOrNull
+            ?: existingProfile?.gender
             ?: error("Registration gender could not be found.")
 
         val country = metadata
             ?.get("residence_country")
             ?.jsonPrimitive
             ?.contentOrNull
+            ?: existingProfile?.country
             ?: error("Registration country could not be found.")
 
         val profile = MemberProfile(
@@ -72,13 +79,32 @@ object ProfileRepository {
             bio = bio.trim(),
             country = country,
             gender = gender,
-            interestedIn = interestedIn
+            interestedIn = interestedIn,
+            lookingFor = existingProfile?.lookingFor ?: "Dating",
+            onboardingCompleted = true,
+            verificationIntroSeen =
+                existingProfile?.verificationIntroSeen ?: false
         )
 
         SupabaseClient.client
             .from("profiles")
             .upsert(profile) {
                 onConflict = "user_id"
+            }
+    }
+
+    suspend fun markVerificationIntroSeen() {
+        val user = SupabaseClient.client.auth.currentUserOrNull()
+            ?: error("Please sign in before updating onboarding status.")
+
+        SupabaseClient.client
+            .from("profiles")
+            .update({
+                set("verification_intro_seen", true)
+            }) {
+                filter {
+                    eq("user_id", user.id)
+                }
             }
     }
 }
