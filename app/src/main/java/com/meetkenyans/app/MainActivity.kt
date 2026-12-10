@@ -975,6 +975,15 @@ fun MainAppScreen() {
             },
             onEditProfile = {
                 page = "profile_setup"
+            },
+            onManageBlockedUsers = {
+                page = "blocked_users"
+            }
+        )
+
+        "blocked_users" -> BlockedUsersScreen(
+            onBack = {
+                page = "profile"
             }
         )
 
@@ -1274,7 +1283,8 @@ fun MainHomeScreen(
 fun ProfileScreen(
     onVerify: () -> Unit,
     onHome: () -> Unit,
-    onEditProfile: () -> Unit
+    onEditProfile: () -> Unit,
+    onManageBlockedUsers: () -> Unit
 ) {
     Column(
         Modifier
@@ -1337,6 +1347,23 @@ fun ProfileScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("Verify my identity")
+        }
+
+        Spacer(Modifier.height(28.dp))
+
+        Text(
+            "Safety and privacy",
+            fontWeight = FontWeight.SemiBold,
+            color = Ink
+        )
+
+        Spacer(Modifier.height(14.dp))
+
+        OutlinedButton(
+            onClick = onManageBlockedUsers,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Manage blocked users")
         }
     }
 }
