@@ -117,21 +117,33 @@ fun MessagingScreen(
         mutableStateOf("")
     }
 
-    suspend fun loadChats() {
-        loading = true
-        error = ""
+    suspend fun loadChats(showLoading: Boolean = true) {
+        if (showLoading) {
+            loading = true
+            error = ""
+        }
 
         try {
             members = ChatListRepository.getMyMatches()
+            if (showLoading) error = ""
         } catch (e: Exception) {
-            error = e.message ?: "Unable to load your chats."
+            if (showLoading) {
+                error = e.message ?: "Unable to load your chats."
+            }
         } finally {
-            loading = false
+            if (showLoading) {
+                loading = false
+            }
         }
     }
 
     LaunchedEffect(Unit) {
         loadChats()
+
+        while (true) {
+            delay(15000)
+            loadChats(showLoading = false)
+        }
     }
 
     Column(
