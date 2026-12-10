@@ -20,7 +20,12 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
+import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.postgresChangeFlow
+import io.github.jan.supabase.realtime.realtime
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -549,9 +554,33 @@ fun ConversationScreen(
     LaunchedEffect(otherUserId) {
         loadMessages()
 
-        while (true) {
-            delay(5000)
-            loadMessages(showLoading = false)
+        val client = SupabaseClient.client
+        val channel = client.channel("conversation-$otherUserId")
+
+        val messageChanges = channel.postgresChangeFlow<PostgresAction>(
+            schema = "public"
+        ) {
+            table = "messages"
+        }
+
+        val realtimeJob = launch {
+            messageChanges.collect {
+                loadMessages(showLoading = false)
+            }
+        }
+
+        try {
+            channel.subscribe(blockUntilSubscribed = true)
+
+            while (true) {
+                delay(5000)
+                loadMessages(showLoading = false)
+            }
+        } finally {
+            realtimeJob.cancel()
+            runCatching {
+                client.realtime.removeChannel(channel)
+            }
         }
     }
 
