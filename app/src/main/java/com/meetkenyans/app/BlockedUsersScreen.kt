@@ -1,3 +1,4 @@
+
 package com.meetkenyans.app
 
 import androidx.compose.foundation.background
@@ -12,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.launch
 
 @Composable
@@ -189,14 +191,6 @@ fun BlockedUsersScreen(
                     }
                 }
             }
-        }
-
-        if (errorMessage.isNotBlank() && !loading) {
-            Spacer(Modifier.height(12.dp))
-            Text(
-                errorMessage,
-                color = Color(0xFFB3261E)
-            )
         }
     }
 }
