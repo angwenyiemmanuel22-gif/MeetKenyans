@@ -9,6 +9,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.util.UUID
 
 @Serializable
 data class ChatMessage(
@@ -48,7 +49,8 @@ class MessagingRepository {
 
     suspend fun sendMessage(
         receiverId: String,
-        content: String
+        content: String,
+        requestId: String = UUID.randomUUID().toString()
     ): SendMessageResult {
         val cleanContent = content.trim()
 
@@ -64,6 +66,10 @@ class MessagingRepository {
             "Message is too long."
         }
 
+        require(requestId.isNotBlank()) {
+            "Request ID is required."
+        }
+
         currentUserId()
 
         return client.postgrest
@@ -72,6 +78,7 @@ class MessagingRepository {
                 parameters = buildJsonObject {
                     put("p_receiver_id", receiverId)
                     put("p_content", cleanContent)
+                    put("p_request_id", requestId)
                 }
             )
             .decodeAs<SendMessageResult>()
