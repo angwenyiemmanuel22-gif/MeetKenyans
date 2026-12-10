@@ -1,4 +1,3 @@
-
 package com.meetkenyans.app
 
 import android.content.Intent
@@ -831,50 +830,61 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
 
 @Composable
 fun MainAppScreen() {
-    var page by remember {
-        mutableStateOf<String?>(null)
-    }
-    var checkError by remember {
-        mutableStateOf<String?>(null)
-    }
-    var retryKey by remember {
-        mutableIntStateOf(0)
-    }
-    var chosenDocument by remember {
-        mutableStateOf("National ID")
-    }
-    var showVerificationAfterProfileSave by remember {
-        mutableStateOf(false)
-    }
+    var page by remember { mutableStateOf<String?>(null) }
+    var checkError by remember { mutableStateOf<String?>(null) }
+    var retryKey by remember { mutableIntStateOf(0) }
+    var chosenDocument by remember { mutableStateOf("National ID") }
     var selectedChatUserId by remember { mutableStateOf("") }
     var selectedChatDisplayName by remember { mutableStateOf("") }
+
+    var profileSetupReturnPage by remember { mutableStateOf("home") }
+    var returnAfterVerification by remember { mutableStateOf("home") }
+
+    val scope = rememberCoroutineScope()
+
+    fun markIntroSeenAndNavigate(destination: String) {
+        scope.launch {
+            try {
+                ProfileRepository.markVerificationIntroSeen()
+                page = destination
+            } catch (e: Exception) {
+                checkError = e.message
+                    ?: "Could not save your choice. Please try again."
+            }
+        }
+    }
 
     LaunchedEffect(retryKey) {
         page = null
         checkError = null
 
         try {
-            val savedProfile =
-                ProfileRepository.getCurrentProfile()
+            val savedProfile = ProfileRepository.getCurrentProfile()
 
-            showVerificationAfterProfileSave =
-                savedProfile == null
-
-            page = if (
+            page = when {
                 savedProfile == null ||
-                savedProfile.interestedIn.isBlank()
-            ) {
-                "profile_setup"
-            } else {
-                "home"
+                    savedProfile.interestedIn.isBlank() ||
+                    !savedProfile.onboardingCompleted -> {
+                    profileSetupReturnPage = "home"
+                    "profile_setup"
+                }
+
+                !savedProfile.verificationIntroSeen -> {
+                    returnAfterVerification = "home"
+                    "verification_intro"
+                }
+
+                else -> "home"
             }
         } catch (e: Exception) {
-            checkError =
-                e.message ?: "Could not check your profile."
+            checkError = e.message
+                ?: "Could not check your profile."
         }
     }
 
-    if (checkError != null) {
+    val currentError = checkError
+
+    if (currentError != null) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -891,24 +901,13 @@ fun MainAppScreen() {
             )
 
             Spacer(Modifier.height(12.dp))
-
-            Text(
-                checkError
-                    ?: "Please check your connection and try again.",
-                color = MutedText
-            )
-
+            Text(currentError, color = MutedText)
             Spacer(Modifier.height(20.dp))
 
-            Button(
-                onClick = {
-                    retryKey++
-                }
-            ) {
+            Button(onClick = { retryKey++ }) {
                 Text("Try again")
             }
         }
-
         return
     }
 
@@ -919,37 +918,27 @@ fun MainAppScreen() {
                 .background(Soft),
             contentAlignment = Alignment.Center
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = Gold)
-
                 Spacer(Modifier.height(16.dp))
-
-                Text(
-                    "Checking your profile...",
-                    color = Ink
-                )
+                Text("Checking your profile...", color = Ink)
             }
         }
-
         return
     }
 
     when (page) {
         "verification_intro" -> OptionalVerificationIntro(
             onSkip = {
-                page = "home"
+                markIntroSeenAndNavigate(returnAfterVerification)
             },
             onNext = {
-                page = "document_choice"
+                markIntroSeenAndNavigate("document_choice")
             }
         )
 
         "document_choice" -> IdentityDocumentChoiceScreen(
-            onBack = {
-                page = "verification_intro"
-            },
+            onBack = { page = "verification_intro" },
             onContinue = {
                 chosenDocument = it
                 page = "document_confirmation"
@@ -958,45 +947,40 @@ fun MainAppScreen() {
 
         "document_confirmation" -> IdentityDocumentConfirmationScreen(
             selectedDocument = chosenDocument,
-            onBack = {
-                page = "document_choice"
-            },
-            onDone = {
-                page = "home"
-            }
+            onBack = { page = "document_choice" },
+            onDone = { page = returnAfterVerification }
         )
 
         "profile" -> ProfileScreen(
             onVerify = {
+                returnAfterVerification = "profile"
                 page = "verification_intro"
             },
-            onHome = {
-                page = "home"
-            },
+            onHome = { page = "home" },
             onEditProfile = {
+                profileSetupReturnPage = "profile"
                 page = "profile_setup"
             },
-            onManageBlockedUsers = {
-                page = "blocked_users"
-            }
+            onManageBlockedUsers = { page = "blocked_users" }
         )
 
         "blocked_users" -> BlockedUsersScreen(
-            onBack = {
-                page = "profile"
-            }
+            onBack = { page = "profile" }
         )
 
         "profile_setup" -> ProfileSetupScreen(
             onSaved = {
-                page = if (showVerificationAfterProfileSave) {
-                    "verification_intro"
+                if (profileSetupReturnPage == "profile") {
+                    page = "profile"
                 } else {
-                    "home"
+                    returnAfterVerification = "home"
+                    page = "verification_intro"
                 }
             },
             onBack = {
-                page = "profile"
+                if (profileSetupReturnPage == "profile") {
+                    page = "profile"
+                }
             }
         )
 
@@ -1016,15 +1000,12 @@ fun MainAppScreen() {
         )
 
         else -> MainHomeScreen(
-            onOpenProfile = {
-                page = "profile"
-            },
+            onOpenProfile = { page = "profile" },
             onVerify = {
+                returnAfterVerification = "home"
                 page = "verification_intro"
             },
-            onOpenMessages = {
-                page = "messages"
-            }
+            onOpenMessages = { page = "messages" }
         )
     }
 }
