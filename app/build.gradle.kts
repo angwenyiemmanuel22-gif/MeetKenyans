@@ -1,3 +1,4 @@
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -64,6 +65,9 @@ dependencies {
     implementation("io.ktor:ktor-client-android:3.1.1")
 
     implementation("com.googlecode.libphonenumber:libphonenumber:8.13.55")
+
+    // Google Play Billing
+    implementation("com.android.billingclient:billing:9.2.1")
 
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
