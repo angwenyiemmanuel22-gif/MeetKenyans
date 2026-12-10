@@ -56,7 +56,8 @@ private val DiscoveryMuted = Color(0xFF806D7A)
 @Composable
 fun DiscoveryScreen(
     onOpenProfile: () -> Unit,
-    onVerify: () -> Unit
+    onVerify: () -> Unit,
+    onOpenMessages: () -> Unit
 ) {
     var members by remember {
         mutableStateOf<List<DiscoveryMember>>(emptyList())
@@ -304,8 +305,16 @@ fun DiscoveryScreen(
                 )
             }
 
-            TextButton(onClick = onOpenProfile) {
-                Text("My profile", color = DiscoveryPink)
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onOpenMessages) {
+                    Text("Messages", color = DiscoveryPink)
+                }
+
+                TextButton(onClick = onOpenProfile) {
+                    Text("My profile", color = DiscoveryPink)
+                }
             }
         }
 
