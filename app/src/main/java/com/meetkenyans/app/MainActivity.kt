@@ -846,6 +846,8 @@ fun MainAppScreen() {
     var showVerificationAfterProfileSave by remember {
         mutableStateOf(false)
     }
+    var selectedChatUserId by remember { mutableStateOf("") }
+    var selectedChatDisplayName by remember { mutableStateOf("") }
 
     LaunchedEffect(retryKey) {
         page = null
@@ -989,12 +991,30 @@ fun MainAppScreen() {
             }
         )
 
+        "messages" -> MessagingScreen(
+            onBack = { page = "home" },
+            onOpenConversation = { userId, displayName ->
+                selectedChatUserId = userId
+                selectedChatDisplayName = displayName
+                page = "conversation"
+            }
+        )
+
+        "conversation" -> ConversationScreen(
+            otherUserId = selectedChatUserId,
+            otherDisplayName = selectedChatDisplayName,
+            onBack = { page = "messages" }
+        )
+
         else -> MainHomeScreen(
             onOpenProfile = {
                 page = "profile"
             },
             onVerify = {
                 page = "verification_intro"
+            },
+            onOpenMessages = {
+                page = "messages"
             }
         )
     }
@@ -1240,11 +1260,13 @@ fun IdentityDocumentConfirmationScreen(
 @Composable
 fun MainHomeScreen(
     onOpenProfile: () -> Unit,
-    onVerify: () -> Unit
+    onVerify: () -> Unit,
+    onOpenMessages: () -> Unit
 ) {
     DiscoveryScreen(
         onOpenProfile = onOpenProfile,
-        onVerify = onVerify
+        onVerify = onVerify,
+        onOpenMessages = onOpenMessages
     )
 }
 
