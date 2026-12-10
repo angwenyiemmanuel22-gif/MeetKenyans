@@ -23,6 +23,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -474,51 +475,6 @@ fun DiscoveryScreen(
         )
     }
 
-    if (showReceivedLikesDialog) {
-        AlertDialog(
-            onDismissRequest = {
-                showReceivedLikesDialog = false
-            },
-            title = {
-                Text(
-                    "People who liked you",
-                    color = DiscoveryInk,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                if (receivedLikes.isEmpty()) {
-                    Text(
-                        "Nobody has liked your profile yet. Check back later.",
-                        color = DiscoveryMuted
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.height(380.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(
-                            items = receivedLikes,
-                            key = { it.fromUser }
-                        ) { person ->
-                            ReceivedLikeCard(person)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showReceivedLikesDialog = false
-                    }
-                ) {
-                    Text("Close", color = DiscoveryPink)
-                }
-            },
-            containerColor = Color.White
-        )
-    }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -550,18 +506,6 @@ fun DiscoveryScreen(
                     color = DiscoveryMuted
                 )
             }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(onClick = onOpenMessages) {
-                    Text("Messages", color = DiscoveryPink)
-                }
-
-                TextButton(onClick = onOpenProfile) {
-                    Text("My profile", color = DiscoveryPink)
-                }
-            }
         }
 
         Row(
@@ -580,88 +524,6 @@ fun DiscoveryScreen(
                 enabled = !loading
             ) {
                 Text("Refresh profiles", color = DiscoveryPink)
-            }
-
-            TextButton(onClick = onVerify) {
-                Text("Verify identity", color = DiscoveryPink)
-            }
-        }
-
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = 14.dp,
-                    vertical = 6.dp
-                ),
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = Color.White
-            ),
-            elevation = CardDefaults.cardElevation(
-                defaultElevation = 2.dp
-            )
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = "People who liked you",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = DiscoveryInk
-                    )
-
-                    Spacer(Modifier.height(5.dp))
-
-                    Text(
-                        text = receivedLikeCount?.let {
-                            "$it people liked your profile"
-                        } ?: "Your likes count is unavailable",
-                        fontSize = 13.sp,
-                        color = DiscoveryMuted
-                    )
-
-                    if (receivedLikesError.isNotBlank()) {
-                        Spacer(Modifier.height(5.dp))
-
-                        Text(
-                            text = receivedLikesError,
-                            fontSize = 11.sp,
-                            color = Color.Red
-                        )
-                    }
-                }
-
-                TextButton(
-                    onClick = {
-                        openReceivedLikes()
-                    },
-                    enabled = !loadingReceivedLikes
-                ) {
-                    if (loadingReceivedLikes) {
-                        CircularProgressIndicator(
-                            modifier = Modifier
-                                .width(17.dp)
-                                .height(17.dp),
-                            color = DiscoveryPink,
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Text(
-                            text = "View 🔒",
-                            color = DiscoveryPink,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
             }
         }
 
@@ -802,6 +664,11 @@ fun DiscoveryScreen(
                             onLike = {
                                 likeMember(member.userId)
                             },
+                            onPass = {
+                                members = members.filterNot {
+                                    it.userId == member.userId
+                                }
+                            },
                             onSafety = {
                                 selectedSafetyMember = member
                                 safetyError = ""
@@ -820,90 +687,12 @@ fun DiscoveryScreen(
 }
 
 @Composable
-private fun ReceivedLikeCard(
-    person: ReceivedMemberLike
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = DiscoveryBackground
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = person.displayName,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = DiscoveryInk
-                )
-
-                if (person.age != null) {
-                    Spacer(Modifier.width(7.dp))
-
-                    Text(
-                        text = person.age.toString(),
-                        color = DiscoveryMuted,
-                        fontSize = 14.sp
-                    )
-                }
-            }
-
-            if (person.nationality.isNotBlank()) {
-                Spacer(Modifier.height(4.dp))
-
-                Text(
-                    text = "Nationality: ${person.nationality}",
-                    color = DiscoveryMuted,
-                    fontSize = 12.sp
-                )
-            }
-
-            if (person.country.isNotBlank()) {
-                Spacer(Modifier.height(3.dp))
-
-                Text(
-                    text = "Lives in ${person.country}",
-                    color = DiscoveryMuted,
-                    fontSize = 12.sp
-                )
-            }
-
-            if (person.lookingFor.isNotBlank()) {
-                Spacer(Modifier.height(5.dp))
-
-                Text(
-                    text = "Looking for: ${person.lookingFor}",
-                    color = DiscoveryPink,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-
-            if (person.bio.isNotBlank()) {
-                Spacer(Modifier.height(7.dp))
-
-                Text(
-                    text = person.bio,
-                    color = DiscoveryInk,
-                    fontSize = 13.sp
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun DiscoveryMemberCard(
     member: DiscoveryMember,
     alreadyLiked: Boolean,
     isLiking: Boolean,
     onLike: () -> Unit,
+    onPass: () -> Unit,
     onSafety: () -> Unit
 ) {
     val mainPhoto = member.mainPhoto
@@ -997,38 +786,50 @@ private fun DiscoveryMemberCard(
 
                 Spacer(Modifier.height(18.dp))
 
-                Button(
-                    onClick = onLike,
-                    enabled = !alreadyLiked && !isLiking,
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = DiscoveryPink,
-                        disabledContainerColor = Color(0xFFF3D5E2),
-                        disabledContentColor = DiscoveryPink
-                    )
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    when {
-                        isLiking -> {
-                            CircularProgressIndicator(
-                                modifier = Modifier
-                                    .width(18.dp)
-                                    .height(18.dp),
-                                color = Color.White,
-                                strokeWidth = 2.dp
-                            )
+                    OutlinedButton(
+                        onClick = onPass,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text("Pass", color = DiscoveryMuted)
+                    }
 
-                            Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = onLike,
+                        enabled = !alreadyLiked && !isLiking,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = DiscoveryPink,
+                            disabledContainerColor = Color(0xFFF3D5E2),
+                            disabledContentColor = DiscoveryPink
+                        )
+                    ) {
+                        when {
+                            isLiking -> {
+                                CircularProgressIndicator(
+                                    modifier = Modifier
+                                        .width(18.dp)
+                                        .height(18.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp
+                                )
 
-                            Text("Sending...")
-                        }
+                                Spacer(Modifier.width(8.dp))
+                                Text("Sending...")
+                            }
 
-                        alreadyLiked -> {
-                            Text("Liked")
-                        }
+                            alreadyLiked -> {
+                                Text("Liked")
+                            }
 
-                        else -> {
-                            Text("Like")
+                            else -> {
+                                Text("Like")
+                            }
                         }
                     }
                 }
