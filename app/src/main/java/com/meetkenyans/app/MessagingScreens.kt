@@ -1,4 +1,3 @@
-
 package com.meetkenyans.app
 
 import androidx.compose.foundation.background
@@ -116,8 +115,6 @@ object ChatListRepository {
                 it.user1Id == myUserId || it.user2Id == myUserId
             }
 
-        // Check every match in both directions using the database function.
-        // This also detects people who blocked the current user.
         val visibleMatches = mutableListOf<ChatMatchRecord>()
 
         for (match in matches) {
@@ -297,10 +294,6 @@ fun MessagingScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = onBack) {
-                Text("Back", color = ChatPink)
-            }
-
             Text(
                 "Messages",
                 fontSize = 24.sp,
@@ -539,7 +532,6 @@ fun ConversationScreen(
         mutableStateOf("")
     }
 
-    // Keep the same request ID when retrying the same message.
     var pendingRequestId by remember {
         mutableStateOf<String?>(null)
     }
@@ -623,8 +615,6 @@ fun ConversationScreen(
 
         val messageText = draft.trim()
 
-        // Generate a new ID for a new message.
-        // Reuse the existing ID if this same message is being retried.
         if (pendingRequestContent != messageText || pendingRequestId == null) {
             pendingRequestId = UUID.randomUUID().toString()
             pendingRequestContent = messageText
@@ -644,7 +634,6 @@ fun ConversationScreen(
                 if (result.status.equals("sent", ignoreCase = true)) {
                     draft = ""
 
-                    // Clear the ID only after a confirmed successful send.
                     pendingRequestId = null
                     pendingRequestContent = null
 
@@ -673,7 +662,6 @@ fun ConversationScreen(
                     }
                 }
             } catch (e: Exception) {
-                // Keep the request ID so retrying this message cannot charge twice.
                 error = e.message ?: "Message could not be sent."
             } finally {
                 sending = false
