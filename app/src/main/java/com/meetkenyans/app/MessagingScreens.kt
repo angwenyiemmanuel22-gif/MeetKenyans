@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -336,9 +337,11 @@ fun ConversationScreen(
         mutableStateOf("")
     }
 
-    suspend fun loadMessages() {
-        loading = true
-        error = ""
+    suspend fun loadMessages(showLoading: Boolean = true) {
+        if (showLoading) {
+            loading = true
+            error = ""
+        }
 
         try {
             myUserId = SupabaseClient.client.auth
@@ -347,15 +350,26 @@ fun ConversationScreen(
 
             messages = MessagingRepository()
                 .getConversation(otherUserId)
+
+            error = ""
         } catch (e: Exception) {
-            error = e.message ?: "Unable to load messages."
+            if (showLoading) {
+                error = e.message ?: "Unable to load messages."
+            }
         } finally {
-            loading = false
+            if (showLoading) {
+                loading = false
+            }
         }
     }
 
     LaunchedEffect(otherUserId) {
         loadMessages()
+
+        while (true) {
+            delay(5000)
+            loadMessages(showLoading = false)
+        }
     }
 
     fun sendCurrentMessage() {
