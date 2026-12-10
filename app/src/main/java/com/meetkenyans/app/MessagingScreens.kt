@@ -18,10 +18,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.rpc
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -51,12 +54,20 @@ private data class ChatProfileRecord(
     val displayName: String
 )
 
+@Serializable
+private data class UnreadMessageRecord(
+    val id: String,
+    @SerialName("sender_id")
+    val senderId: String
+)
+
 data class ChatListMember(
     val userId: String,
     val displayName: String,
     val matchedAt: String,
     val lastMessagePreview: String? = null,
-    val lastMessageAt: String? = null
+    val lastMessageAt: String? = null,
+    val unreadCount: Int = 0
 )
 
 private fun formatChatTimestamp(timestamp: String?): String {
@@ -116,6 +127,20 @@ object ChatListRepository {
             }
             .decodeList<ChatMessage>()
 
+        val unreadMessages = client
+            .from("messages")
+            .select {
+                filter {
+                    eq("receiver_id", myUserId)
+                    exact("read_at", null)
+                }
+            }
+            .decodeList<UnreadMessageRecord>()
+
+        val unreadCounts = unreadMessages
+            .groupingBy { it.senderId }
+            .eachCount()
+
         val latestMessageByUser = (sentMessages + receivedMessages)
             .groupBy { message ->
                 if (message.senderId == myUserId) {
@@ -171,7 +196,8 @@ object ChatListRepository {
                         displayName = it.displayName,
                         matchedAt = match.createdAt,
                         lastMessagePreview = preview,
-                        lastMessageAt = latestMessage?.createdAt
+                        lastMessageAt = latestMessage?.createdAt,
+                        unreadCount = unreadCounts[otherUserId] ?: 0
                     )
                 }
             }.getOrNull()
@@ -389,7 +415,8 @@ fun MessagingScreen(
                                 }
 
                                 Column(
-                                    horizontalAlignment = Alignment.End
+                                    horizontalAlignment = Alignment.End,
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Text(
                                         formatChatTimestamp(
@@ -400,11 +427,41 @@ fun MessagingScreen(
                                         fontSize = 11.sp
                                     )
 
-                                    Text(
-                                        "›",
-                                        color = ChatPink,
-                                        fontSize = 24.sp
-                                    )
+                                    if (member.unreadCount > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .defaultMinSize(
+                                                    minWidth = 22.dp,
+                                                    minHeight = 22.dp
+                                                )
+                                                .background(
+                                                    ChatPink,
+                                                    CircleShape
+                                                )
+                                                .padding(
+                                                    horizontal = 6.dp,
+                                                    vertical = 2.dp
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                if (member.unreadCount > 99) {
+                                                    "99+"
+                                                } else {
+                                                    member.unreadCount.toString()
+                                                },
+                                                color = Color.White,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    } else {
+                                        Text(
+                                            "›",
+                                            color = ChatPink,
+                                            fontSize = 24.sp
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -451,6 +508,15 @@ fun ConversationScreen(
         mutableStateOf("")
     }
 
+    suspend fun markConversationRead() {
+        SupabaseClient.client.postgrest.rpc(
+            "mark_conversation_read",
+            parameters = buildJsonObject {
+                put("p_other_user_id", otherUserId)
+            }
+        )
+    }
+
     suspend fun loadMessages(showLoading: Boolean = true) {
         if (showLoading) {
             loading = true
@@ -461,6 +527,8 @@ fun ConversationScreen(
             myUserId = SupabaseClient.client.auth
                 .currentUserOrNull()?.id
                 ?: error("Please sign in first.")
+
+            markConversationRead()
 
             messages = MessagingRepository()
                 .getConversation(otherUserId)
