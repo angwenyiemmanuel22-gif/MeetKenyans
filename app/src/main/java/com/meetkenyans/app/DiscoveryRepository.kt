@@ -1,4 +1,3 @@
-
 package com.meetkenyans.app
 
 import io.github.jan.supabase.auth.auth
@@ -49,7 +48,51 @@ data class DiscoveryMember(
 
 object DiscoveryRepository {
 
-    private const val FIGURE_IT_OUT = "Will figure it out later"
+    private const val FIGURE_IT_OUT = "will figure it out later"
+
+    private fun normaliseGender(value: String): String {
+        return when (value.trim().lowercase()) {
+            "male", "man", "men" -> "male"
+            "female", "woman", "women" -> "female"
+            else -> value.trim().lowercase()
+        }
+    }
+
+    private fun preferenceMatches(
+        preference: String,
+        candidateGender: String
+    ): Boolean {
+        val cleanPreference = preference.trim().lowercase()
+
+        if (
+            cleanPreference.isBlank() ||
+            cleanPreference == FIGURE_IT_OUT
+        ) {
+            return true
+        }
+
+        return normaliseGender(preference) ==
+            normaliseGender(candidateGender)
+    }
+
+    private fun matchesPreferences(
+        myGender: String,
+        myPreference: String,
+        candidateGender: String,
+        candidatePreference: String
+    ): Boolean {
+        val matchesMyPreference = preferenceMatches(
+            preference = myPreference,
+            candidateGender = candidateGender
+        )
+
+        val matchesCandidatePreference = preferenceMatches(
+            preference = candidatePreference,
+            candidateGender = myGender
+        )
+
+        return matchesMyPreference && matchesCandidatePreference
+    }
 
     suspend fun getDiscoverableMembers(): List<DiscoveryMember> {
         val currentUser = SupabaseClient.client.auth.currentUserOrNull()
@@ -65,21 +108,22 @@ object DiscoveryRepository {
             .select()
             .decodeList<DiscoveryProfileRecord>()
 
-        val eligibleProfiles = profiles
-            .filter { candidate ->
-                candidate.userId != currentUser.id &&
-                    candidate.userId !in blockedUserIds &&
-                    candidate.displayName.isNotBlank() &&
-                    matchesPreferences(
-                        myGender = myProfile.gender,
-                        myPreference = myProfile.interestedIn,
-                        candidateGender = candidate.gender,
-                        candidatePreference = candidate.interestedIn
-                    )
-            }
+        val eligibleProfiles = profiles.filter { candidate ->
+            candidate.userId != currentUser.id &&
+                candidate.userId !in blockedUserIds &&
+                candidate.displayName.isNotBlank() &&
+                candidate.gender.isNotBlank() &&
+                matchesPreferences(
+                    myGender = myProfile.gender,
+                    myPreference = myProfile.interestedIn,
+                    candidateGender = candidate.gender,
+                    candidatePreference = candidate.interestedIn
+                )
+        }
 
         return eligibleProfiles.map { profile ->
-            val photoRecords = ProfilePhotoRepository.getPhotos(profile.userId)
+            val photoRecords =
+                ProfilePhotoRepository.getPhotos(profile.userId)
 
             val photos = photoRecords.mapNotNull { photo ->
                 runCatching {
@@ -107,22 +151,5 @@ object DiscoveryRepository {
         }.filter { member ->
             member.mainPhoto != null
         }
-    }
-
-    private fun matchesPreferences(
-        myGender: String,
-        myPreference: String,
-        candidateGender: String,
-        candidatePreference: String
-    ): Boolean {
-        val matchesMyPreference =
-            myPreference == FIGURE_IT_OUT ||
-                candidateGender.equals(myPreference, ignoreCase = true)
-
-        val matchesCandidatePreference =
-            candidatePreference == FIGURE_IT_OUT ||
-                candidatePreference.equals(myGender, ignoreCase = true)
-
-        return matchesMyPreference && matchesCandidatePreference
     }
 }
