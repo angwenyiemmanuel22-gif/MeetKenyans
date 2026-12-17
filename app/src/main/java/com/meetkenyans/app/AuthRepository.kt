@@ -34,22 +34,20 @@ object AuthRepository {
                 put("residence_country", residenceCountry)
                 put("phone_country_code", phoneCountryCode)
                 put("phone_number", phoneNumber)
-                put(
-                    "full_phone_number",
-                    "$phoneCountryCode$phoneNumber"
-                )
+                put("full_phone_number", "$phoneCountryCode$phoneNumber")
             }
         }
     }
 
-    suspend fun login(
-        email: String,
-        password: String
-    ) {
+    suspend fun login(email: String, password: String) {
         SupabaseClient.client.auth.signInWith(Email) {
             this.email = email
             this.password = password
         }
+    }
+
+    fun hasSavedSession(): Boolean {
+        return SupabaseClient.client.auth.currentSessionOrNull() != null
     }
 
     suspend fun logout() {
