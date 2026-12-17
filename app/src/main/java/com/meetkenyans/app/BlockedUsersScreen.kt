@@ -57,7 +57,7 @@ fun BlockedUsersScreen(
                 }
             } catch (e: Exception) {
                 errorMessage =
-                    e.message ?: "Could not load blocked users."
+                    "Could not load blocked users. Please try again."
             } finally {
                 loading = false
             }
@@ -172,7 +172,7 @@ fun BlockedUsersScreen(
                                             }
                                         } catch (e: Exception) {
                                             errorMessage =
-                                                e.message ?: "Could not unblock this user."
+                                                "Could not unblock this person. Please try again."
                                         } finally {
                                             workingUserId = null
                                         }
