@@ -1,3 +1,4 @@
+
 package com.meetkenyans.app
 
 import androidx.compose.foundation.background
@@ -40,6 +41,8 @@ private val ChatPink = Color(0xFFC2185B)
 private val ChatBackground = Color(0xFFFFF5FA)
 private val ChatInk = Color(0xFF352334)
 private val ChatMuted = Color(0xFF806D7A)
+private val ChatSuccess = Color(0xFF2E7D32)
+private val ChatError = Color(0xFFB3261E)
 
 @Serializable
 private data class ChatMatchRecord(
@@ -265,7 +268,7 @@ fun MessagingScreen(
             if (showLoading) error = ""
         } catch (e: Exception) {
             if (showLoading) {
-                error = e.message ?: "Unable to load your chats."
+                error = "Unable to load your chats. Please try again."
             }
         } finally {
             if (showLoading) {
@@ -331,7 +334,7 @@ fun MessagingScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Text(error, color = ChatInk)
+                    Text(error, color = ChatError)
 
                     Spacer(Modifier.height(14.dp))
 
@@ -568,7 +571,7 @@ fun ConversationScreen(
             error = ""
         } catch (e: Exception) {
             if (showLoading) {
-                error = e.message ?: "Unable to load messages."
+                error = "Unable to load messages. Please try again."
             }
         } finally {
             if (showLoading) {
@@ -658,11 +661,11 @@ fun ConversationScreen(
                             "Messaging is unavailable for this conversation."
 
                         else ->
-                            "Message not sent: ${result.status}"
+                            "Message could not be sent. Please try again."
                     }
                 }
             } catch (e: Exception) {
-                error = e.message ?: "Message could not be sent."
+                error = "Message could not be sent. Please try again."
             } finally {
                 sending = false
             }
@@ -713,7 +716,7 @@ fun ConversationScreen(
                 Modifier.weight(1f).fillMaxWidth().padding(20.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(error, color = ChatInk)
+                Text(error, color = ChatError)
             }
         } else {
             LazyColumn(
@@ -771,7 +774,7 @@ fun ConversationScreen(
                     horizontal = 14.dp,
                     vertical = 4.dp
                 ),
-                color = ChatPink,
+                color = ChatSuccess,
                 fontSize = 12.sp
             )
         }
@@ -783,7 +786,7 @@ fun ConversationScreen(
                     horizontal = 14.dp,
                     vertical = 4.dp
                 ),
-                color = MaterialTheme.colorScheme.error,
+                color = ChatError,
                 fontSize = 12.sp
             )
         }
