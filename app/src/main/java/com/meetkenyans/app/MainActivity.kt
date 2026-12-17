@@ -1,4 +1,3 @@
-
 package com.meetkenyans.app
 
 import android.content.Intent
@@ -80,10 +79,6 @@ private fun formatBirthDate(millis: Long): String =
         timeZone = TimeZone.getTimeZone("UTC")
     }.format(millis)
 
-/*
- * Converts Supabase authentication errors into messages
- * that ordinary app users can understand.
- */
 private fun friendlyAuthError(error: Throwable): String {
     val details = generateSequence(error) { it.cause }
         .joinToString(" ") { it.message.orEmpty() }
@@ -95,7 +90,7 @@ private fun friendlyAuthError(error: Throwable): String {
                 (details.contains("email") || details.contains("confirmation"))) ||
             details.contains("too many requests") ||
             details.contains("over_email_send_rate_limit") ->
-            "Error, email limit for confirmation is used up, try again after 5mins."
+            "Too many confirmation emails have been requested. Please wait a few minutes and try again."
 
         details.contains("user already registered") ||
             details.contains("already been registered") ->
@@ -119,7 +114,7 @@ private fun friendlyAuthError(error: Throwable): String {
             "Connection problem. Please check your internet and try again."
 
         else ->
-            "Error, we couldn't complete your request. Please check your details and try again."
+            "We couldn't complete your request. Please check your details and try again."
     }
 }
 
@@ -348,14 +343,16 @@ fun CountryPickerDialog(
 
                         HorizontalDivider(color = Color(0xFFF1D5E0))
                     }
-                }
 
-                if (filtered.isEmpty()) {
-                    Text(
-                        "No matching country found.",
-                        Modifier.padding(12.dp),
-                        color = MutedText
-                    )
+                    if (filtered.isEmpty()) {
+                        item {
+                            Text(
+                                "No matching country found.",
+                                Modifier.padding(12.dp),
+                                color = MutedText
+                            )
+                        }
+                    }
                 }
             }
         },
@@ -369,7 +366,6 @@ fun CountryPickerDialog(
         textContentColor = MutedText
     )
 }
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountScreen(onAuthenticated: () -> Unit) {
@@ -466,12 +462,6 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
         )
 
         Text("Meet. Connect. Discover.", color = MutedText)
-
-        Text(
-            "Connection check: ${SupabaseClient.configurationSummary}",
-            color = MutedText,
-            fontSize = 11.sp
-        )
 
         Spacer(Modifier.height(22.dp))
 
@@ -626,9 +616,10 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
             Text(
                 message,
                 color = if (
-                    message.startsWith("Error") ||
                     message.startsWith("Configuration error:") ||
-                    message.startsWith("App initialization error:")
+                    message.startsWith("App initialization error:") ||
+                    message.startsWith("Connection problem.") ||
+                    message.startsWith("We couldn't")
                 ) {
                     Color(0xFFB3261E)
                 } else {
@@ -698,7 +689,7 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                         } catch (e: LinkageError) {
                             message =
                                 "App initialization error. Please restart the app and try again."
-                        } catch (e: Exception) {
+                                                    } catch (e: Exception) {
                             message = friendlyAuthError(e)
                         } finally {
                             busy = false
@@ -1044,7 +1035,6 @@ fun OptionalVerificationIntro(
         }
     }
 }
-
 @Composable
 fun IdentityDocumentChoiceScreen(
     onBack: () -> Unit,
@@ -1338,3 +1328,5 @@ fun MemberBadge(
         )
     }
 }
+
+                    
