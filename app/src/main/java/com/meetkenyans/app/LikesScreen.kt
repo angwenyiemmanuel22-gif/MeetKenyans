@@ -40,6 +40,7 @@ private val LikesPink = Color(0xFFC2185B)
 private val LikesBackground = Color(0xFFFFF5FA)
 private val LikesInk = Color(0xFF352334)
 private val LikesMuted = Color(0xFF806D7A)
+private val LikesError = Color(0xFFB3261E)
 
 @Composable
 fun LikesScreen() {
@@ -89,8 +90,7 @@ fun LikesScreen() {
                 }
             }
         } catch (e: Exception) {
-            errorMessage = e.message
-                ?: "Unable to load your likes."
+            errorMessage = "Unable to load your likes. Please try again."
         } finally {
             loading = false
         }
@@ -148,7 +148,7 @@ fun LikesScreen() {
                 ) {
                     Text(
                         text = errorMessage,
-                        color = LikesInk
+                        color = LikesError
                     )
 
                     Spacer(Modifier.height(16.dp))
@@ -192,8 +192,16 @@ fun LikesScreen() {
                     Spacer(Modifier.height(10.dp))
 
                     Text(
-                        text = "You can see the number of people who liked your profile. Upgrade to Premium to reveal their profiles.",
+                        text = "You can see how many people liked your profile. Upgrade to Premium to reveal their profiles.",
                         color = LikesMuted
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    Text(
+                        text = "Premium upgrades are not available yet.",
+                        color = LikesMuted,
+                        fontSize = 13.sp
                     )
                 }
             }
