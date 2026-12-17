@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,7 +31,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.i18n.phonenumbers.PhoneNumberUtil
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.handleDeeplinks
+import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -130,14 +133,50 @@ private fun friendlyAuthError(error: Throwable): String {
 
 class MainActivity : ComponentActivity() {
     private val authenticationComplete = mutableStateOf(false)
+    private val sessionReady = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        lifecycleScope.launch {
+            SupabaseClient.client.auth.sessionStatus.collect { status ->
+                when (status) {
+                    is SessionStatus.Authenticated -> {
+                        authenticationComplete.value = true
+                        sessionReady.value = true
+                    }
+
+                    is SessionStatus.NotAuthenticated -> {
+                        authenticationComplete.value = false
+                        sessionReady.value = true
+                    }
+
+                    is SessionStatus.RefreshFailure -> {
+                        authenticationComplete.value = false
+                        sessionReady.value = true
+                    }
+
+                    SessionStatus.Initializing -> {
+                        sessionReady.value = false
+                    }
+                }
+            }
+        }
+
         processAuthenticationLink(intent)
+
         setContent {
             MeetKenyansApp(
                 authenticated = authenticationComplete.value,
-                onAuthenticated = { authenticationComplete.value = true }
+                sessionReady = sessionReady.value,
+                onAuthenticated = {
+                    authenticationComplete.value = true
+                    sessionReady.value = true
+                },
+                onLoggedOut = {
+                    authenticationComplete.value = false
+                    sessionReady.value = true
+                }
             )
         }
     }
@@ -150,9 +189,13 @@ class MainActivity : ComponentActivity() {
 
     private fun processAuthenticationLink(intent: Intent) {
         if (intent.data == null) return
+
         try {
             SupabaseClient.client.handleDeeplinks(intent) {
-                runOnUiThread { authenticationComplete.value = true }
+                runOnUiThread {
+                    authenticationComplete.value = true
+                    sessionReady.value = true
+                }
             }
         } catch (e: Exception) {
             android.util.Log.e(
@@ -173,9 +216,11 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MeetKenyansApp(
     authenticated: Boolean,
-    onAuthenticated: () -> Unit
+    sessionReady: Boolean,
+    onAuthenticated: () -> Unit,
+    onLoggedOut: () -> Unit
 ) {
-    var showWelcome by remember { mutableStateOf(!authenticated) }
+    var showWelcome by remember { mutableStateOf(true) }
 
     MaterialTheme(
         colorScheme = lightColorScheme(
@@ -198,9 +243,26 @@ fun MeetKenyansApp(
             color = Soft
         ) {
             when {
-                authenticated -> MainAppScreen()
-                showWelcome -> WelcomeScreen { showWelcome = false }
-                else -> AccountScreen(onAuthenticated = onAuthenticated)
+                !sessionReady -> {
+                    Box(
+                        Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = Gold)
+                    }
+                }
+
+                authenticated -> MainAppScreen(
+                    onLoggedOut = onLoggedOut
+                )
+
+                showWelcome -> WelcomeScreen {
+                    showWelcome = false
+                }
+
+                else -> AccountScreen(
+                    onAuthenticated = onAuthenticated
+                )
             }
         }
     }
@@ -255,7 +317,6 @@ fun WelcomeScreen(onStart: () -> Unit) {
         }
     }
 }
-
 @Composable
 fun CountryPickerField(
     label: String,
@@ -376,6 +437,7 @@ fun CountryPickerDialog(
         textContentColor = MutedText
     )
 }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountScreen(onAuthenticated: () -> Unit) {
@@ -517,8 +579,7 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
-
-            TextButton(
+                        TextButton(
                 onClick = { showDatePicker = true },
                 modifier = Modifier.align(Alignment.Start)
             ) {
@@ -740,7 +801,9 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
 }
 
 @Composable
-fun MainAppScreen() {
+fun MainAppScreen(
+    onLoggedOut: () -> Unit
+) {
     var page by remember { mutableStateOf<String?>(null) }
     var checkError by remember { mutableStateOf<String?>(null) }
     var retryKey by remember { mutableIntStateOf(0) }
@@ -893,6 +956,10 @@ fun MainAppScreen() {
                     },
                     onManageBlockedUsers = {
                         page = "blocked_users"
+                    },
+                    onLogout = {
+                        AuthRepository.logout()
+                        onLoggedOut()
                     },
                     showBackButton = false
                 )
@@ -1256,6 +1323,7 @@ fun ProfileScreen(
     onHome: () -> Unit,
     onEditProfile: () -> Unit,
     onManageBlockedUsers: () -> Unit,
+    onLogout: suspend () -> Unit,
     showBackButton: Boolean = true,
     isPremium: Boolean = false,
     isVerified: Boolean = false
@@ -1272,6 +1340,13 @@ fun ProfileScreen(
     var loading by remember { mutableStateOf(true) }
     var photoError by remember { mutableStateOf(false) }
     var paymentNotice by remember { mutableStateOf("") }
+    var showLogoutConfirmation by remember {
+        mutableStateOf(false)
+    }
+    var logoutError by remember { mutableStateOf("") }
+    var loggingOut by remember { mutableStateOf(false) }
+
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         loading = true
@@ -1397,7 +1472,8 @@ fun ProfileScreen(
         )
 
         Spacer(Modifier.height(10.dp))
-                for (start in 0 until 5 step 3) {
+
+        for (start in 0 until 5 step 3) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(9.dp)
@@ -1549,6 +1625,38 @@ fun ProfileScreen(
                 Text("Verify my identity")
             }
         }
+                Spacer(Modifier.height(24.dp))
+
+        HorizontalDivider(color = Pink)
+
+        Spacer(Modifier.height(16.dp))
+
+        if (logoutError.isNotBlank()) {
+            Text(
+                logoutError,
+                color = Color(0xFFB3261E),
+                fontSize = 13.sp
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+
+        OutlinedButton(
+            onClick = {
+                showLogoutConfirmation = true
+                logoutError = ""
+            },
+            enabled = !loggingOut,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.outlinedButtonColors(
+                contentColor = Color(0xFFB3261E)
+            )
+        ) {
+            Text(
+                if (loggingOut) "Logging out..." else "Log Out"
+            )
+        }
+
+        Spacer(Modifier.height(20.dp))
     }
 
     if (paymentNotice.isNotBlank()) {
@@ -1577,6 +1685,60 @@ fun ProfileScreen(
                     }
                 ) {
                     Text("OK")
+                }
+            }
+        )
+    }
+
+    if (showLogoutConfirmation) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!loggingOut) {
+                    showLogoutConfirmation = false
+                }
+            },
+            title = {
+                Text("Log out?")
+            },
+            text = {
+                Text(
+                    "You will need to sign in again to access your account."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !loggingOut,
+                    onClick = {
+                        scope.launch {
+                            loggingOut = true
+                            logoutError = ""
+
+                            try {
+                                onLogout()
+                            } catch (e: Exception) {
+                                logoutError =
+                                    "Could not log out. Please try again."
+                                showLogoutConfirmation = false
+                            } finally {
+                                loggingOut = false
+                            }
+                        }
+                    }
+                ) {
+                    Text(
+                        if (loggingOut) "Please wait..." else "Log Out",
+                        color = Color(0xFFB3261E)
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !loggingOut,
+                    onClick = {
+                        showLogoutConfirmation = false
+                    }
+                ) {
+                    Text("Cancel")
                 }
             }
         )
