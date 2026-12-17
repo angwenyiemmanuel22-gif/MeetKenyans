@@ -73,30 +73,6 @@ fun DiscoveryScreen(
         mutableStateOf<Set<String>>(emptySet())
     }
 
-    var receivedLikeCount by remember {
-        mutableStateOf<Long?>(null)
-    }
-
-    var receivedLikes by remember {
-        mutableStateOf<List<ReceivedMemberLike>>(emptyList())
-    }
-
-    var showPremiumPrompt by remember {
-        mutableStateOf(false)
-    }
-
-    var showReceivedLikesDialog by remember {
-        mutableStateOf(false)
-    }
-
-    var loadingReceivedLikes by remember {
-        mutableStateOf(false)
-    }
-
-    var receivedLikesError by remember {
-        mutableStateOf("")
-    }
-
     var loading by remember {
         mutableStateOf(true)
     }
@@ -109,13 +85,41 @@ fun DiscoveryScreen(
         mutableStateOf("")
     }
 
-    var selectedSafetyMember by remember { mutableStateOf<DiscoveryMember?>(null) }
-    var showSafetyActions by remember { mutableStateOf(false) }
-    var showReportDialog by remember { mutableStateOf(false) }
-    var selectedReportCategory by remember { mutableStateOf("Fake profile") }
-    var reportDetails by remember { mutableStateOf("") }
-    var safetyBusy by remember { mutableStateOf(false) }
-    var safetyError by remember { mutableStateOf("") }
+    var messageBusy by remember {
+        mutableStateOf(false)
+    }
+
+    var showMatchRequired by remember {
+        mutableStateOf(false)
+    }
+
+    var selectedSafetyMember by remember {
+        mutableStateOf<DiscoveryMember?>(null)
+    }
+
+    var showSafetyActions by remember {
+        mutableStateOf(false)
+    }
+
+    var showReportDialog by remember {
+        mutableStateOf(false)
+    }
+
+    var selectedReportCategory by remember {
+        mutableStateOf("Fake profile")
+    }
+
+    var reportDetails by remember {
+        mutableStateOf("")
+    }
+
+    var safetyBusy by remember {
+        mutableStateOf(false)
+    }
+
+    var safetyError by remember {
+        mutableStateOf("")
+    }
 
     val reportCategories = listOf(
         "Fake profile",
@@ -144,14 +148,9 @@ fun DiscoveryScreen(
             } catch (_: Exception) {
                 emptySet()
             }
-
-            receivedLikeCount = try {
-                LikesRepository.getMyReceivedLikeCount()
-            } catch (_: Exception) {
-                null
-            }
         } catch (_: Exception) {
-            errorMessage = "We couldn't load profiles. Please try again."
+            errorMessage =
+                "We couldn't load profiles. Please try again."
         } finally {
             loading = false
         }
@@ -173,9 +172,38 @@ fun DiscoveryScreen(
                 LikesRepository.likeMember(memberUserId)
                 likedMemberIds = likedMemberIds + memberUserId
             } catch (_: Exception) {
-                likeErrorMessage = "Your like couldn't be sent. Please try again."
+                likeErrorMessage =
+                    "Your like couldn't be sent. Please try again."
             } finally {
                 likingMemberIds = likingMemberIds - memberUserId
+            }
+        }
+    }
+
+    fun openMemberMessages(member: DiscoveryMember) {
+        if (messageBusy) return
+
+        scope.launch {
+            messageBusy = true
+            likeErrorMessage = ""
+
+            try {
+                val matches = ChatListRepository.getMyMatches()
+
+                val isMatched = matches.any {
+                    it.userId == member.userId
+                }
+
+                if (isMatched) {
+                    onOpenMessages()
+                } else {
+                    showMatchRequired = true
+                }
+            } catch (_: Exception) {
+                likeErrorMessage =
+                    "We couldn't check your match status. Please try again."
+            } finally {
+                messageBusy = false
             }
         }
     }
@@ -201,7 +229,8 @@ fun DiscoveryScreen(
                 showSafetyActions = false
                 selectedSafetyMember = null
             } catch (_: Exception) {
-                safetyError = "We couldn't block this member. Please try again."
+                safetyError =
+                    "We couldn't block this member. Please try again."
             } finally {
                 safetyBusy = false
             }
@@ -228,40 +257,10 @@ fun DiscoveryScreen(
                 selectedSafetyMember = null
                 reportDetails = ""
             } catch (_: Exception) {
-                safetyError = "Your report couldn't be submitted. Please try again."
+                safetyError =
+                    "Your report couldn't be submitted. Please try again."
             } finally {
                 safetyBusy = false
-            }
-        }
-    }
-
-    fun openReceivedLikes() {
-        if (loadingReceivedLikes) return
-
-        scope.launch {
-            loadingReceivedLikes = true
-            receivedLikesError = ""
-
-            try {
-                val result = LikesRepository.getMyReceivedLikes()
-                receivedLikes = result
-                showReceivedLikesDialog = true
-            } catch (e: Exception) {
-                val message = e.message ?: ""
-
-                if (
-                    message.contains(
-                        "PREMIUM_REQUIRED",
-                        ignoreCase = true
-                    )
-                ) {
-                    showPremiumPrompt = true
-                } else {
-                    receivedLikesError =
-                        "We couldn't load your likes. Please try again."
-                }
-            } finally {
-                loadingReceivedLikes = false
             }
         }
     }
@@ -270,28 +269,28 @@ fun DiscoveryScreen(
         loadMembers()
     }
 
-    if (showPremiumPrompt) {
+    if (showMatchRequired) {
         AlertDialog(
             onDismissRequest = {
-                showPremiumPrompt = false
+                showMatchRequired = false
             },
             title = {
                 Text(
-                    "Unlock who likes you",
+                    "Match required",
                     color = DiscoveryInk,
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
                 Text(
-                    "See who likes you with Premium. Premium upgrades are not available yet.",
+                    "You can start messaging after you and this member like each other. Send a Like first and check again when you match.",
                     color = DiscoveryMuted
                 )
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        showPremiumPrompt = false
+                        showMatchRequired = false
                     }
                 ) {
                     Text("Got it", color = DiscoveryPink)
@@ -345,7 +344,9 @@ fun DiscoveryScreen(
             dismissButton = {
                 Row {
                     TextButton(
-                        onClick = { blockSelectedMember() },
+                        onClick = {
+                            blockSelectedMember()
+                        },
                         enabled = !safetyBusy
                     ) {
                         Text(
@@ -369,7 +370,8 @@ fun DiscoveryScreen(
             containerColor = Color.White
         )
     }
-        if (showReportDialog && selectedSafetyMember != null) {
+
+    if (showReportDialog && selectedSafetyMember != null) {
         AlertDialog(
             onDismissRequest = {
                 if (!safetyBusy) {
@@ -386,8 +388,13 @@ fun DiscoveryScreen(
                 )
             },
             text = {
-                Column(modifier = Modifier.height(420.dp)) {
-                    Text("Choose a reason:", color = DiscoveryMuted)
+                Column(
+                    modifier = Modifier.height(420.dp)
+                ) {
+                    Text(
+                        "Choose a reason:",
+                        color = DiscoveryMuted
+                    )
 
                     Spacer(Modifier.height(8.dp))
 
@@ -405,8 +412,13 @@ fun DiscoveryScreen(
                             ) {
                                 Text(
                                     text = (
-                                        if (selectedReportCategory == category) "✓ "
-                                        else ""
+                                        if (
+                                            selectedReportCategory == category
+                                        ) {
+                                            "✓ "
+                                        } else {
+                                            ""
+                                        }
                                     ) + category,
                                     color = if (
                                         selectedReportCategory == category
@@ -437,17 +449,26 @@ fun DiscoveryScreen(
 
                     if (safetyError.isNotBlank()) {
                         Spacer(Modifier.height(6.dp))
-                        Text(safetyError, color = DiscoveryError)
+                        Text(
+                            safetyError,
+                            color = DiscoveryError
+                        )
                     }
                 }
             },
             confirmButton = {
                 TextButton(
-                    onClick = { submitMemberReport() },
+                    onClick = {
+                        submitMemberReport()
+                    },
                     enabled = !safetyBusy
                 ) {
                     Text(
-                        if (safetyBusy) "Submitting..." else "Submit report",
+                        if (safetyBusy) {
+                            "Submitting..."
+                        } else {
+                            "Submit report"
+                        },
                         color = DiscoveryPink
                     )
                 }
@@ -518,7 +539,10 @@ fun DiscoveryScreen(
                 },
                 enabled = !loading
             ) {
-                Text("Refresh profiles", color = DiscoveryPink)
+                Text(
+                    "Refresh profiles",
+                    color = DiscoveryPink
+                )
             }
         }
 
@@ -654,8 +678,11 @@ fun DiscoveryScreen(
                     ) { member ->
                         DiscoveryMemberCard(
                             member = member,
-                            alreadyLiked = member.userId in likedMemberIds,
-                            isLiking = member.userId in likingMemberIds,
+                            alreadyLiked =
+                                member.userId in likedMemberIds,
+                            isLiking =
+                                member.userId in likingMemberIds,
+                            messageBusy = messageBusy,
                             onLike = {
                                 likeMember(member.userId)
                             },
@@ -663,6 +690,9 @@ fun DiscoveryScreen(
                                 members = members.filterNot {
                                     it.userId == member.userId
                                 }
+                            },
+                            onMessage = {
+                                openMemberMessages(member)
                             },
                             onSafety = {
                                 selectedSafetyMember = member
@@ -686,8 +716,10 @@ private fun DiscoveryMemberCard(
     member: DiscoveryMember,
     alreadyLiked: Boolean,
     isLiking: Boolean,
+    messageBusy: Boolean,
     onLike: () -> Unit,
     onPass: () -> Unit,
+    onMessage: () -> Unit,
     onSafety: () -> Unit
 ) {
     val mainPhoto = member.mainPhoto
@@ -783,14 +815,18 @@ private fun DiscoveryMemberCard(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     OutlinedButton(
                         onClick = onPass,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Text("Pass", color = DiscoveryMuted)
+                        Text(
+                            "Pass",
+                            color = DiscoveryMuted,
+                            fontSize = 12.sp
+                        )
                     }
 
                     Button(
@@ -808,24 +844,40 @@ private fun DiscoveryMemberCard(
                             isLiking -> {
                                 CircularProgressIndicator(
                                     modifier = Modifier
-                                        .width(18.dp)
-                                        .height(18.dp),
+                                        .width(16.dp)
+                                        .height(16.dp),
                                     color = Color.White,
                                     strokeWidth = 2.dp
                                 )
-
-                                Spacer(Modifier.width(8.dp))
-                                Text("Sending...")
                             }
 
                             alreadyLiked -> {
-                                Text("Liked")
+                                Text(
+                                    "Liked",
+                                    fontSize = 12.sp
+                                )
                             }
 
                             else -> {
-                                Text("Like")
+                                Text(
+                                    "Like",
+                                    fontSize = 12.sp
+                                )
                             }
                         }
+                    }
+
+                    OutlinedButton(
+                        onClick = onMessage,
+                        enabled = !messageBusy,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text(
+                            "Message",
+                            color = DiscoveryPink,
+                            fontSize = 12.sp
+                        )
                     }
                 }
 
@@ -833,12 +885,16 @@ private fun DiscoveryMemberCard(
                     onClick = onSafety,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Report / Block", color = DiscoveryMuted)
+                    Text(
+                        "Report / Block",
+                        color = DiscoveryMuted
+                    )
                 }
             }
         }
     }
 }
+
 @Composable
 private fun DiscoveryProfileImage(
     imageUrl: String,
