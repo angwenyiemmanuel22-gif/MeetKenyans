@@ -1,4 +1,3 @@
-
 package com.meetkenyans.app
 
 import android.graphics.Bitmap
@@ -66,6 +65,8 @@ import java.net.URL
 private val ProfilePurple = Color(0xFF6728A5)
 private val ProfileInk = Color(0xFF241B2F)
 private val ProfileSoft = Color(0xFFFFF5FA)
+private val ProfileSuccess = Color(0xFF2E7D32)
+private val ProfileError = Color(0xFFB3261E)
 
 private suspend fun bitmapToJpeg(bitmap: Bitmap): ByteArray =
     withContext(Dispatchers.IO) {
@@ -206,8 +207,8 @@ fun ProfileSetupScreen(
             }
             refreshPhotos()
             photoMessage = "Photo saved successfully."
-        } catch (e: Exception) {
-            errorMessage = e.message ?: "Could not save the photo."
+        } catch (_: Exception) {
+            errorMessage = "We couldn't save your photo. Please try again."
         } finally {
             uploadingPhoto = false
             targetPhotoId = null
@@ -242,8 +243,8 @@ fun ProfileSetupScreen(
                     }
                     refreshPhotos()
                     photoMessage = "Photo saved successfully."
-                } catch (e: Exception) {
-                    errorMessage = e.message ?: "Could not save the photo."
+                } catch (_: Exception) {
+                    errorMessage = "We couldn't save your photo. Please try again."
                 } finally {
                     uploadingPhoto = false
                     targetPhotoId = null
@@ -294,11 +295,11 @@ fun ProfileSetupScreen(
                 refreshPhotos()
                 if (gender.isBlank() || country.isBlank()) {
                     errorMessage =
-                        "Your registration details could not be loaded. Please contact support."
+                        "Some registration details are missing. Please contact support."
                 }
             }
-        } catch (e: Exception) {
-            errorMessage = e.message ?: "Could not load your profile details."
+        } catch (_: Exception) {
+            errorMessage = "We couldn't load your profile details. Please try again."
         } finally {
             loadingProfile = false
         }
@@ -408,7 +409,7 @@ fun ProfileSetupScreen(
                     color = Color.Gray,
                     fontSize = 14.sp
                 )
-                Spacer(modifier = Modifier.height(12.dp))
+                                Spacer(modifier = Modifier.height(12.dp))
 
                 val additionalPhotos = photos.filter { it.photoType == "additional" }
                 additionalPhotos.forEach { photo ->
@@ -453,10 +454,11 @@ fun ProfileSetupScreen(
                                             try {
                                                 ProfilePhotoRepository.deletePhoto(photo.id)
                                                 refreshPhotos()
-                                                photoMessage = "Photo removed."
-                                            } catch (e: Exception) {
-                                                errorMessage = e.message
-                                                    ?: "Could not remove photo."
+                                                photoMessage = "Photo removed successfully."
+                                                errorMessage = ""
+                                            } catch (_: Exception) {
+                                                errorMessage =
+                                                    "We couldn't remove this photo. Please try again."
                                             }
                                         }
                                     },
@@ -500,9 +502,14 @@ fun ProfileSetupScreen(
                         Text("Uploading photo...")
                     }
                 }
+
                 if (photoMessage.isNotBlank()) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(photoMessage, color = ProfilePurple)
+                    Text(
+                        text = photoMessage,
+                        color = ProfileSuccess,
+                        fontSize = 14.sp
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
@@ -609,7 +616,7 @@ fun ProfileSetupScreen(
                 if (errorMessage.isNotBlank()) {
                     Text(
                         text = errorMessage,
-                        color = MaterialTheme.colorScheme.error,
+                        color = ProfileError,
                         fontSize = 14.sp
                     )
                     Spacer(modifier = Modifier.height(12.dp))
@@ -642,9 +649,9 @@ fun ProfileSetupScreen(
                                             interestedIn = interestedIn
                                         )
                                         onSaved()
-                                    } catch (e: Exception) {
-                                        errorMessage = e.message
-                                            ?: "Could not save your profile."
+                                    } catch (_: Exception) {
+                                        errorMessage =
+                                            "We couldn't save your profile. Please try again."
                                     } finally {
                                         saving = false
                                     }
