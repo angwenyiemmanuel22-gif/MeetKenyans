@@ -1,41 +1,41 @@
-import android.graphics.BitmapFactory
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
 package com.meetkenyans.app
 
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.jan.supabase.auth.handleDeeplinks
 import com.google.i18n.phonenumbers.PhoneNumberUtil
+import io.github.jan.supabase.auth.handleDeeplinks
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -302,6 +302,79 @@ fun CountryPickerField(
             }
         )
     }
+}
+
+@Composable
+fun CountryPickerDialog(
+    label: String,
+    countries: List<CountryInfo>,
+    showCallingCode: Boolean,
+    onDismiss: () -> Unit,
+    onSelected: (CountryInfo) -> Unit
+) {
+    var search by remember { mutableStateOf("") }
+
+    val filtered = remember(search, countries) {
+        countries.filter {
+            it.name.contains(search, true) ||
+                it.code.contains(search, true) ||
+                it.callingCode.contains(search)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Select $label", color = Ink) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    label = { Text("Search countries") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(Modifier.height(10.dp))
+
+                LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                    items(filtered) { country ->
+                        Text(
+                            if (showCallingCode) {
+                                "${country.name} (${country.callingCode})"
+                            } else {
+                                country.name
+                            },
+                            Modifier.fillMaxWidth()
+                                .clickable { onSelected(country) }
+                                .padding(vertical = 12.dp, horizontal = 8.dp),
+                            color = Ink
+                        )
+
+                        HorizontalDivider(color = Color(0xFFF1D5E0))
+                    }
+
+                    if (filtered.isEmpty()) {
+                        item {
+                            Text(
+                                "No matching country found.",
+                                Modifier.padding(12.dp),
+                                color = MutedText
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        },
+        containerColor = DarkCard,
+        titleContentColor = Ink,
+        textContentColor = MutedText
+    )
 }
 @Composable
 fun CountryPickerDialog(
@@ -615,6 +688,7 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                     keyboardType = KeyboardType.Phone
                 )
             )
+                        )
 
             Text(
                 "The calling code follows your current country of residence automatically. Enter your number without the country calling code.",
@@ -920,6 +994,12 @@ fun MainAppScreen() {
                         }
                     }
                 )
+                                            "profile_setup"
+                        } else {
+                            "profile"
+                        }
+                    }
+                )
 
                 "conversation" -> ConversationScreen(
                     otherUserId = selectedChatUserId,
@@ -1203,7 +1283,7 @@ fun IdentityDocumentConfirmationScreen(
         Spacer(Modifier.height(18.dp))
 
         Text(
-            "Document upload is not available yet. Meet Kenyans has not collected or stored any identity document. This step will be activated after our verification provider is connected.",
+                        "Document upload is not available yet. Meet Kenyans has not collected or stored any identity document. This step will be activated after our verification provider is connected.",
             color = MutedText,
             fontSize = 13.sp
         )
@@ -1232,85 +1312,235 @@ fun MainHomeScreen(
     )
 }
 
+private suspend fun downloadProfileBitmap(imageUrl: String): android.graphics.Bitmap? =
+    withContext(Dispatchers.IO) {
+        var connection: HttpURLConnection? = null
+        try {
+            connection = URL(imageUrl).openConnection() as HttpURLConnection
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+            connection.connect()
+            connection.inputStream.use {
+                BitmapFactory.decodeStream(it)
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
 @Composable
 fun ProfileScreen(
     onVerify: () -> Unit,
     onHome: () -> Unit,
     onEditProfile: () -> Unit,
     onManageBlockedUsers: () -> Unit,
-    showBackButton: Boolean = true
+    showBackButton: Boolean = true,
+    isPremium: Boolean = false,
+    isVerified: Boolean = false
 ) {
+    var photos by remember {
+        mutableStateOf<List<ProfilePhoto>>(emptyList())
+    }
+
+    var photoBitmaps by remember {
+        mutableStateOf<Map<String, android.graphics.Bitmap>>(emptyMap())
+    }
+
+    var displayName by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    var photoError by remember { mutableStateOf(false) }
+    var paymentNotice by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        loading = true
+
+        try {
+            val profile = ProfileRepository.getCurrentProfile()
+            displayName = profile?.displayName.orEmpty()
+        } catch (_: Exception) {
+            displayName = ""
+        }
+
+        try {
+            photos = ProfilePhotoRepository.getMyPhotos()
+
+            val loaded = mutableMapOf<String, android.graphics.Bitmap>()
+
+            photos.forEach { photo ->
+                val signedUrl = ProfilePhotoRepository.getPhotoUrl(photo.photoPath)
+                val bitmap = downloadProfileBitmap(signedUrl)
+
+                if (bitmap != null) {
+                    loaded[photo.id] = bitmap
+                }
+            }
+
+            photoBitmaps = loaded
+        } catch (_: Exception) {
+            photoError = true
+        }
+
+        loading = false
+    }
+
+    val mainPhoto = photos.firstOrNull {
+        it.photoType == "main"
+    }
+
+    val additionalPhotos = photos
+        .filter { it.photoType == "additional" }
+        .sortedBy { it.displayOrder }
+        .take(5)
+
     Column(
-        Modifier.fillMaxSize()
+        modifier = Modifier
+            .fillMaxSize()
             .background(Soft)
             .verticalScroll(rememberScrollState())
-            .padding(24.dp)
+            .padding(20.dp)
     ) {
         if (showBackButton) {
             TextButton(onClick = onHome) {
                 Text("Back to home")
             }
-
-            Spacer(Modifier.height(18.dp))
         }
 
         Text(
-            "My profile",
+            "My Profile",
             fontSize = 27.sp,
             fontWeight = FontWeight.Bold,
             color = Ink
         )
 
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(16.dp))
 
-        Text(
-            "Your profile details",
-            fontWeight = FontWeight.SemiBold,
-            color = Ink
-        )
+        if (displayName.isNotBlank()) {
+            Text(
+                displayName,
+                fontSize = 21.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Ink
+            )
+            Spacer(Modifier.height(12.dp))
+        }
 
-        Text(
-            "Set up your username, bio and preferences.",
-            color = MutedText
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(270.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color.White)
+                .clickable { onEditProfile() },
+            contentAlignment = Alignment.Center
+        ) {
+            if (loading) {
+                CircularProgressIndicator(color = Gold)
+            } else {
+                val bitmap = mainPhoto?.let {
+                    photoBitmaps[it.id]
+                }
 
-        Spacer(Modifier.height(14.dp))
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = "Main profile photo",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Text(
+                        "Add your main profile photo",
+                        color = MutedText
+                    )
+                }
+            }
+        }
 
-        Button(
+        Spacer(Modifier.height(10.dp))
+
+        TextButton(
             onClick = onEditProfile,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.align(Alignment.CenterHorizontally)
         ) {
-            Text("Set up / Edit profile")
+            Text("Edit profile and photos")
         }
 
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(12.dp))
 
         Text(
-            "Identity verification",
-            fontWeight = FontWeight.SemiBold,
+            "Your photos",
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
             color = Ink
         )
 
-        Text("Not verified", color = MutedText)
+        Spacer(Modifier.height(10.dp))
 
-        Spacer(Modifier.height(14.dp))
+        for (start in 0 until 5 step 3) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                for (index in start until minOf(start + 3, 5)) {
+                    val photo = additionalPhotos.getOrNull(index)
+                    val bitmap = photo?.let {
+                        photoBitmaps[it.id]
+                    }
 
-        Button(
-            onClick = onVerify,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Verify my identity")
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White)
+                            .clickable { onEditProfile() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (bitmap != null) {
+                            Image(
+                                bitmap = bitmap.asImageBitmap(),
+                                contentDescription = "Additional profile photo",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Text(
+                                "+",
+                                fontSize = 30.sp,
+                                color = MutedText
+                            )
+                        }
+                    }
+                }
+
+                if (start == 3) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+
+            Spacer(Modifier.height(9.dp))
         }
 
-        Spacer(Modifier.height(28.dp))
+        if (photoError) {
+            Text(
+                "Some photos couldn't be loaded. Please check your connection.",
+                color = Color(0xFFB3261E),
+                fontSize = 13.sp
+            )
+        }
+
+        Spacer(Modifier.height(24.dp))
 
         Text(
             "Safety and privacy",
-            fontWeight = FontWeight.SemiBold,
+            fontSize = 19.sp,
+            fontWeight = FontWeight.Bold,
             color = Ink
         )
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
 
         OutlinedButton(
             onClick = onManageBlockedUsers,
@@ -1318,6 +1548,119 @@ fun ProfileScreen(
         ) {
             Text("Manage blocked users")
         }
+
+        Spacer(Modifier.height(24.dp))
+
+        Text(
+            "Coins",
+            fontSize = 19.sp,
+            fontWeight = FontWeight.Bold,
+            color = Ink
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        Button(
+            onClick = { paymentNotice = "coins" },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Buy coins")
+        }
+
+        Spacer(Modifier.height(24.dp))
+
+        Text(
+            "VIP Membership",
+            fontSize = 19.sp,
+            fontWeight = FontWeight.Bold,
+            color = Ink
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        if (isPremium) {
+            Text(
+                "You are a VIP member.",
+                color = Gold,
+                fontWeight = FontWeight.Bold
+            )
+        } else {
+            Button(
+                onClick = { paymentNotice = "vip" },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Upgrade to VIP")
+            }
+        }
+
+        Spacer(Modifier.height(28.dp))
+
+        HorizontalDivider(color = Pink)
+
+        Spacer(Modifier.height(16.dp))
+
+        Text(
+            "Membership status",
+            fontWeight = FontWeight.Bold,
+            color = Ink,
+            fontSize = 18.sp
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        Text(
+            if (isVerified) "Verified" else "Not verified",
+            color = if (isVerified) {
+                Color(0xFF16A34A)
+            } else {
+                MutedText
+            },
+            fontWeight = FontWeight.SemiBold
+        )
+
+        Spacer(Modifier.height(6.dp))
+
+        MemberBadge(
+            isPremium = isPremium,
+            isVerified = isVerified
+        )
+
+        if (!isVerified) {
+            TextButton(onClick = onVerify) {
+                Text("Verify my identity")
+            }
+        }
+    }
+
+    if (paymentNotice.isNotBlank()) {
+        AlertDialog(
+            onDismissRequest = {
+                paymentNotice = ""
+            },
+            title = {
+                Text(
+                    if (paymentNotice == "coins") {
+                        "Buy coins"
+                    } else {
+                        "Upgrade to VIP"
+                    }
+                )
+            },
+            text = {
+                Text(
+                    "Purchases will be available once Google Play Billing is connected."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        paymentNotice = ""
+                    }
+                ) {
+                    Text("OK")
+                }
+            }
+        )
     }
 }
 
@@ -1326,18 +1669,16 @@ fun MemberBadge(
     isPremium: Boolean,
     isVerified: Boolean
 ) {
-    val tickCount = if (isVerified) {
-        if (isPremium) 2 else 1
-    } else {
-        0
-    }
-
-    if (tickCount > 0) {
+    if (isPremium) {
         Text(
-            text = if (tickCount == 2) "✓✓" else "✓",
-            color = Color(0xFF16A34A),
+            text = "✓✓",
+            color = if (isVerified) {
+                Color(0xFF16A34A)
+            } else {
+                Color(0xFF9E9E9E)
+            },
             fontWeight = FontWeight.Bold,
-            fontSize = 18.sp
+            fontSize = 22.sp
         )
     }
 }
