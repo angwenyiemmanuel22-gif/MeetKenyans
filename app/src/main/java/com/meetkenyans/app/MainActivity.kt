@@ -376,79 +376,6 @@ fun CountryPickerDialog(
         textContentColor = MutedText
     )
 }
-@Composable
-fun CountryPickerDialog(
-    label: String,
-    countries: List<CountryInfo>,
-    showCallingCode: Boolean,
-    onDismiss: () -> Unit,
-    onSelected: (CountryInfo) -> Unit
-) {
-    var search by remember { mutableStateOf("") }
-
-    val filtered = remember(search, countries) {
-        countries.filter {
-            it.name.contains(search, true) ||
-                it.code.contains(search, true) ||
-                it.callingCode.contains(search)
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Select $label", color = Ink) },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    label = { Text("Search countries") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(Modifier.height(10.dp))
-
-                LazyColumn(Modifier.heightIn(max = 380.dp)) {
-                    items(filtered) { country ->
-                        Text(
-                            if (showCallingCode) {
-                                "${country.name} (${country.callingCode})"
-                            } else {
-                                country.name
-                            },
-                            Modifier.fillMaxWidth()
-                                .clickable { onSelected(country) }
-                                .padding(vertical = 12.dp, horizontal = 8.dp),
-                            color = Ink
-                        )
-
-                        HorizontalDivider(color = Color(0xFFF1D5E0))
-                    }
-
-                    if (filtered.isEmpty()) {
-                        item {
-                            Text(
-                                "No matching country found.",
-                                Modifier.padding(12.dp),
-                                color = MutedText
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close")
-            }
-        },
-        containerColor = DarkCard,
-        titleContentColor = Ink,
-        textContentColor = MutedText
-    )
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountScreen(onAuthenticated: () -> Unit) {
@@ -632,8 +559,7 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
             }
 
             Spacer(Modifier.height(12.dp))
-        }
-                if (isRegister) {
+
             CountryPickerField(
                 "Nationality",
                 nationality,
@@ -688,7 +614,6 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                     keyboardType = KeyboardType.Phone
                 )
             )
-                        )
 
             Text(
                 "The calling code follows your current country of residence automatically. Enter your number without the country calling code.",
@@ -900,7 +825,8 @@ fun MainAppScreen() {
         }
         return
     }
-        fun completeVerificationIntro(destination: String) {
+
+    fun completeVerificationIntro(destination: String) {
         scope.launch {
             try {
                 ProfileRepository.markVerificationIntroSeen()
@@ -994,12 +920,6 @@ fun MainAppScreen() {
                         }
                     }
                 )
-                                            "profile_setup"
-                        } else {
-                            "profile"
-                        }
-                    }
-                )
 
                 "conversation" -> ConversationScreen(
                     otherUserId = selectedChatUserId,
@@ -1073,7 +993,6 @@ fun MainAppScreen() {
         CurrentPage()
     }
 }
-
 @Composable
 fun OptionalVerificationIntro(
     onSkip: () -> Unit,
@@ -1128,6 +1047,7 @@ fun OptionalVerificationIntro(
         }
     }
 }
+
 @Composable
 fun IdentityDocumentChoiceScreen(
     onBack: () -> Unit,
@@ -1283,7 +1203,7 @@ fun IdentityDocumentConfirmationScreen(
         Spacer(Modifier.height(18.dp))
 
         Text(
-                        "Document upload is not available yet. Meet Kenyans has not collected or stored any identity document. This step will be activated after our verification provider is connected.",
+            "Document upload is not available yet. Meet Kenyans has not collected or stored any identity document. This step will be activated after our verification provider is connected.",
             color = MutedText,
             fontSize = 13.sp
         )
@@ -1477,8 +1397,7 @@ fun ProfileScreen(
         )
 
         Spacer(Modifier.height(10.dp))
-
-        for (start in 0 until 5 step 3) {
+                for (start in 0 until 5 step 3) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(9.dp)
