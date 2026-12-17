@@ -293,7 +293,6 @@ fun CountryPickerField(
         )
     }
 }
-
 @Composable
 fun CountryPickerDialog(
     label: String,
@@ -366,6 +365,7 @@ fun CountryPickerDialog(
         textContentColor = MutedText
     )
 }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountScreen(onAuthenticated: () -> Unit) {
@@ -381,6 +381,7 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
     var residenceCountry by remember { mutableStateOf<CountryInfo?>(null) }
     var phoneNumber by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
+    var messageIsSuccess by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
 
@@ -548,7 +549,8 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
             }
 
             Spacer(Modifier.height(12.dp))
-
+        }
+                if (isRegister) {
             CountryPickerField(
                 "Nationality",
                 nationality,
@@ -615,15 +617,10 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
         if (message.isNotBlank()) {
             Text(
                 message,
-                color = if (
-                    message.startsWith("Configuration error:") ||
-                    message.startsWith("App initialization error:") ||
-                    message.startsWith("Connection problem.") ||
-                    message.startsWith("We couldn't")
-                ) {
-                    Color(0xFFB3261E)
+                color = if (messageIsSuccess) {
+                    Color(0xFF2E7D32)
                 } else {
-                    Purple
+                    Color(0xFFB3261E)
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
             )
@@ -633,6 +630,8 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
 
         Button(
             onClick = {
+                messageIsSuccess = false
+
                 if (email.isBlank() || password.length < 6) {
                     message =
                         "Enter a valid email and a password of at least 6 characters."
@@ -662,6 +661,7 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                 } else {
                     busy = true
                     message = ""
+                    messageIsSuccess = false
 
                     scope.launch {
                         try {
@@ -679,6 +679,7 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
 
                                 message =
                                     "Registration submitted. Check your email for a confirmation link before signing in."
+                                messageIsSuccess = true
                             } else {
                                 AuthRepository.login(
                                     email.trim(),
@@ -689,8 +690,10 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                         } catch (e: LinkageError) {
                             message =
                                 "App initialization error. Please restart the app and try again."
-                                                    } catch (e: Exception) {
+                            messageIsSuccess = false
+                        } catch (e: Exception) {
                             message = friendlyAuthError(e)
+                            messageIsSuccess = false
                         } finally {
                             busy = false
                         }
@@ -711,6 +714,7 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
             onClick = {
                 isRegister = !isRegister
                 message = ""
+                messageIsSuccess = false
             }
         ) {
             Text(
@@ -812,8 +816,7 @@ fun MainAppScreen() {
         }
         return
     }
-
-    fun completeVerificationIntro(destination: String) {
+        fun completeVerificationIntro(destination: String) {
         scope.launch {
             try {
                 ProfileRepository.markVerificationIntroSeen()
@@ -1328,5 +1331,3 @@ fun MemberBadge(
         )
     }
 }
-
-                    
