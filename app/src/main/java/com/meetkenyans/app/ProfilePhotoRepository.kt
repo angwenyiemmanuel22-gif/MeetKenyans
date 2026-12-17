@@ -4,6 +4,7 @@ package com.meetkenyans.app
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.storage.storage
+import io.ktor.http.ContentType
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.time.Duration.Companion.seconds
@@ -80,16 +81,28 @@ object ProfilePhotoRepository {
             "The selected image is empty."
         }
 
+        require(imageBytes.size <= 10 * 1024 * 1024) {
+            "This photo is too large. Please choose a smaller image."
+        }
+
         val newPath = "$userId/${UUID.randomUUID()}.jpg"
 
-        SupabaseClient.client.storage
-            .from(PROFILE_PHOTO_BUCKET)
-            .upload(
-                path = newPath,
-                data = imageBytes
-            ) {
-                upsert = false
-            }
+        try {
+            SupabaseClient.client.storage
+                .from(PROFILE_PHOTO_BUCKET)
+                .upload(
+                    path = newPath,
+                    data = imageBytes
+                ) {
+                    upsert = false
+                    contentType = ContentType.Image.JPEG
+                }
+        } catch (e: Exception) {
+            throw IllegalStateException(
+                "We couldn't upload your photo to storage. Please check your connection and try again.",
+                e
+            )
+        }
 
         return newPath
     }
@@ -155,7 +168,10 @@ object ProfilePhotoRepository {
             runCatching {
                 bucket.delete(newPath)
             }
-            throw e
+            throw IllegalStateException(
+                "Your photo uploaded, but we couldn't save its profile record. Please try again.",
+                e
+            )
         }
 
         if (photoType == "main" && existingMain != null) {
@@ -194,7 +210,10 @@ object ProfilePhotoRepository {
             runCatching {
                 bucket.delete(newPath)
             }
-            throw e
+            throw IllegalStateException(
+                "Your photo uploaded, but we couldn't update its profile record. Please try again.",
+                e
+            )
         }
 
         runCatching {
