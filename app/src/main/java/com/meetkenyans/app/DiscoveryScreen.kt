@@ -1,4 +1,3 @@
-
 package com.meetkenyans.app
 
 import android.graphics.BitmapFactory
@@ -54,6 +53,7 @@ private val DiscoveryPink = Color(0xFFC2185B)
 private val DiscoveryBackground = Color(0xFFFFF5FA)
 private val DiscoveryInk = Color(0xFF352334)
 private val DiscoveryMuted = Color(0xFF806D7A)
+private val DiscoveryError = Color(0xFFB3261E)
 
 @Composable
 fun DiscoveryScreen(
@@ -150,9 +150,8 @@ fun DiscoveryScreen(
             } catch (_: Exception) {
                 null
             }
-        } catch (e: Exception) {
-            errorMessage = e.message
-                ?: "Unable to load members. Please try again."
+        } catch (_: Exception) {
+            errorMessage = "We couldn't load profiles. Please try again."
         } finally {
             loading = false
         }
@@ -173,9 +172,8 @@ fun DiscoveryScreen(
             try {
                 LikesRepository.likeMember(memberUserId)
                 likedMemberIds = likedMemberIds + memberUserId
-            } catch (e: Exception) {
-                likeErrorMessage = e.message
-                    ?: "Unable to send like. Please try again."
+            } catch (_: Exception) {
+                likeErrorMessage = "Your like couldn't be sent. Please try again."
             } finally {
                 likingMemberIds = likingMemberIds - memberUserId
             }
@@ -202,9 +200,8 @@ fun DiscoveryScreen(
 
                 showSafetyActions = false
                 selectedSafetyMember = null
-            } catch (e: Exception) {
-                safetyError = e.message
-                    ?: "Unable to block this member."
+            } catch (_: Exception) {
+                safetyError = "We couldn't block this member. Please try again."
             } finally {
                 safetyBusy = false
             }
@@ -230,9 +227,8 @@ fun DiscoveryScreen(
                 showSafetyActions = false
                 selectedSafetyMember = null
                 reportDetails = ""
-            } catch (e: Exception) {
-                safetyError = e.message
-                    ?: "Unable to submit this report."
+            } catch (_: Exception) {
+                safetyError = "Your report couldn't be submitted. Please try again."
             } finally {
                 safetyBusy = false
             }
@@ -262,7 +258,7 @@ fun DiscoveryScreen(
                     showPremiumPrompt = true
                 } else {
                     receivedLikesError =
-                        "Unable to load your likes. Please try again."
+                        "We couldn't load your likes. Please try again."
                 }
             } finally {
                 loadingReceivedLikes = false
@@ -288,7 +284,7 @@ fun DiscoveryScreen(
             },
             text = {
                 Text(
-                    "Viewing the profiles of people who liked you is a Premium feature. Premium upgrades are not available yet.",
+                    "See who likes you with Premium. Premium upgrades are not available yet.",
                     color = DiscoveryMuted
                 )
             },
@@ -331,7 +327,7 @@ fun DiscoveryScreen(
 
                     if (safetyError.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
-                        Text(safetyError, color = Color.Red)
+                        Text(safetyError, color = DiscoveryError)
                     }
                 }
             },
@@ -373,8 +369,7 @@ fun DiscoveryScreen(
             containerColor = Color.White
         )
     }
-
-    if (showReportDialog && selectedSafetyMember != null) {
+        if (showReportDialog && selectedSafetyMember != null) {
         AlertDialog(
             onDismissRequest = {
                 if (!safetyBusy) {
@@ -442,7 +437,7 @@ fun DiscoveryScreen(
 
                     if (safetyError.isNotBlank()) {
                         Spacer(Modifier.height(6.dp))
-                        Text(safetyError, color = Color.Red)
+                        Text(safetyError, color = DiscoveryError)
                     }
                 }
             },
@@ -530,7 +525,7 @@ fun DiscoveryScreen(
         if (likeErrorMessage.isNotBlank()) {
             Text(
                 text = likeErrorMessage,
-                color = Color.Red,
+                color = DiscoveryError,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(
                     horizontal = 18.dp,
@@ -585,7 +580,7 @@ fun DiscoveryScreen(
 
                         Text(
                             text = errorMessage,
-                            color = DiscoveryMuted
+                            color = DiscoveryError
                         )
 
                         Spacer(Modifier.height(18.dp))
@@ -844,7 +839,6 @@ private fun DiscoveryMemberCard(
         }
     }
 }
-
 @Composable
 private fun DiscoveryProfileImage(
     imageUrl: String,
