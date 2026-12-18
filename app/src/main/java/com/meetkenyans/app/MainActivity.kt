@@ -267,6 +267,53 @@ fun MeetKenyansApp(
         }
     }
 }
+    var showWelcome by remember { mutableStateOf(true) }
+
+    MaterialTheme(
+        colorScheme = lightColorScheme(
+            primary = Purple,
+            onPrimary = Color.White,
+            secondary = Pink,
+            onSecondary = Ink,
+            background = Soft,
+            onBackground = Ink,
+            surface = Color.White,
+            onSurface = Ink,
+            surfaceVariant = Color(0xFFFCE4EC),
+            onSurfaceVariant = MutedText,
+            outline = Color(0xFFE7C8D5),
+            error = Color(0xFFB3261E)
+        )
+    ) {
+        Surface(
+            Modifier.fillMaxSize(),
+            color = Soft
+        ) {
+            when {
+                !sessionReady -> {
+                    Box(
+                        Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = Gold)
+                    }
+                }
+
+                authenticated -> MainAppScreen(
+                    onLoggedOut = onLoggedOut
+                )
+
+                showWelcome -> WelcomeScreen {
+                    showWelcome = false
+                }
+
+                else -> AccountScreen(
+                    onAuthenticated = onAuthenticated
+                )
+            }
+        }
+    }
+}
 
 @Composable
 fun WelcomeScreen(onStart: () -> Unit) {
@@ -438,7 +485,6 @@ fun CountryPickerDialog(
         textContentColor = MutedText
     )
 }
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountScreen(onAuthenticated: () -> Unit) {
@@ -658,7 +704,7 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                 },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
-            )
+                            )
 
             Spacer(Modifier.height(8.dp))
 
@@ -878,7 +924,7 @@ fun MainAppScreen(
     }
 
     if (page == null) {
-        Box(
+                Box(
             Modifier.fillMaxSize().background(Soft),
             contentAlignment = Alignment.Center
         ) {
@@ -902,7 +948,15 @@ fun MainAppScreen(
             }
         }
     }
-        @Composable
+
+    val rootTab = page in setOf(
+        "home",
+        "chats",
+        "likes",
+        "profile"
+    )
+
+    @Composable
     fun CurrentPage(modifier: Modifier = Modifier) {
         Box(modifier.fillMaxSize()) {
             when (page) {
@@ -1098,7 +1152,7 @@ fun OptionalVerificationIntro(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
-        ) {
+                    ) {
             TextButton(onClick = onSkip) {
                 Text("Skip")
             }
@@ -1318,7 +1372,7 @@ fun ProfileScreen(
     onHome: () -> Unit,
     onEditProfile: () -> Unit,
     onManageBlockedUsers: () -> Unit,
-    onLogout: suspend () -> Unit,
+        onLogout: suspend () -> Unit,
     showBackButton: Boolean = true,
     isPremium: Boolean = false,
     isVerified: Boolean = false
@@ -1537,8 +1591,7 @@ fun ProfileScreen(
         ) {
             Text("Manage blocked users")
         }
-
-        Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(24.dp))
 
         Text(
             "Coins",
