@@ -317,6 +317,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
         }
     }
 }
+
 @Composable
 fun CountryPickerField(
     label: String,
@@ -448,7 +449,7 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var dateOfBirth by remember { mutableStateOf("") }
-    var gender by remember { mutableStateOf("Male") }
+        var gender by remember { mutableStateOf("Male") }
     var nationality by remember { mutableStateOf<CountryInfo?>(null) }
     var residenceCountry by remember { mutableStateOf<CountryInfo?>(null) }
     var phoneNumber by remember { mutableStateOf("") }
@@ -579,7 +580,8 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
-                        TextButton(
+
+            TextButton(
                 onClick = { showDatePicker = true },
                 modifier = Modifier.align(Alignment.Start)
             ) {
@@ -900,15 +902,7 @@ fun MainAppScreen(
             }
         }
     }
-
-    val rootTab = page in setOf(
-        "home",
-        "chats",
-        "likes",
-        "profile"
-    )
-
-    @Composable
+        @Composable
     fun CurrentPage(modifier: Modifier = Modifier) {
         Box(modifier.fillMaxSize()) {
             when (page) {
@@ -1060,6 +1054,7 @@ fun MainAppScreen(
         CurrentPage()
     }
 }
+
 @Composable
 fun OptionalVerificationIntro(
     onSkip: () -> Unit,
@@ -1347,8 +1342,7 @@ fun ProfileScreen(
     var loggingOut by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
-
-    LaunchedEffect(Unit) {
+        LaunchedEffect(Unit) {
         loading = true
 
         try {
@@ -1442,7 +1436,7 @@ fun ProfileScreen(
                         bitmap = bitmap.asImageBitmap(),
                         contentDescription = "Main profile photo",
                         modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
+                        contentScale = ContentScale.Fit
                     )
                 } else {
                     Text(
@@ -1498,7 +1492,7 @@ fun ProfileScreen(
                                 bitmap = bitmap.asImageBitmap(),
                                 contentDescription = "Additional profile photo",
                                 modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
+                                contentScale = ContentScale.Fit
                             )
                         } else {
                             Text(
@@ -1625,7 +1619,8 @@ fun ProfileScreen(
                 Text("Verify my identity")
             }
         }
-                Spacer(Modifier.height(24.dp))
+
+        Spacer(Modifier.height(24.dp))
 
         HorizontalDivider(color = Pink)
 
