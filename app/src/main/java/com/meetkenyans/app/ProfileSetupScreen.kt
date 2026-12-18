@@ -1,4 +1,3 @@
-
 package com.meetkenyans.app
 
 import android.graphics.Bitmap
@@ -348,7 +347,7 @@ fun ProfileSetupScreen(
                 text = if (hasExistingProfile) {
                     "Edit your profile"
                 } else {
-                    "Create your profile"
+                                        "Create your profile"
                 },
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
@@ -393,7 +392,7 @@ fun ProfileSetupScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(1.15f),
-                            contentScale = ContentScale.Crop
+                            contentScale = ContentScale.Fit
                         )
                     } else {
                         Surface(
@@ -488,7 +487,7 @@ fun ProfileSetupScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(170.dp),
-                                    contentScale = ContentScale.Crop
+                                    contentScale = ContentScale.Fit
                                 )
                             } else {
                                 BoxPhotoPlaceholder(
@@ -697,8 +696,7 @@ fun ProfileSetupScreen(
                     color = ProfileInk,
                     fontSize = 17.sp
                 )
-
-                Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
 
                 OutlinedTextField(
                     value = bio,
