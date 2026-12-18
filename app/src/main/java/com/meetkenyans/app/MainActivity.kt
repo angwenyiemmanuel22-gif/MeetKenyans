@@ -267,37 +267,49 @@ fun MeetKenyansApp(
         }
     }
 }
-
 @Composable
 fun WelcomeScreen(onStart: () -> Unit) {
     Box(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(
-                listOf(
-                    Color(0xFFFFF5FA),
-                    Color(0xFFFCE4EC),
-                    Color(0xFFF8BBD0)
+        Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color(0xFFFFF5FA),
+                        Color(0xFFFCE4EC),
+                        Color(0xFFF8BBD0)
+                    )
                 )
             )
-        ).padding(28.dp),
+            .padding(28.dp),
         contentAlignment = Alignment.Center
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             Text("♥", fontSize = 76.sp, color = Purple)
+
             Spacer(Modifier.height(18.dp))
+
             Text(
                 "Meet Kenyans",
                 fontSize = 34.sp,
                 fontWeight = FontWeight.Bold,
                 color = Ink
             )
+
             Spacer(Modifier.height(10.dp))
+
             Text(
-                "Meet. Connect. Discover.",
+                androidx.compose.ui.res.stringResource(
+                    R.string.welcome_tagline
+                ),
                 fontSize = 17.sp,
                 color = MutedText
             )
+
             Spacer(Modifier.height(45.dp))
+
             Button(
                 onClick = onStart,
                 modifier = Modifier.fillMaxWidth(),
@@ -306,18 +318,26 @@ fun WelcomeScreen(onStart: () -> Unit) {
                     contentColor = Color.White
                 )
             ) {
-                Text("Get started", fontWeight = FontWeight.Bold)
+                Text(
+                    androidx.compose.ui.res.stringResource(
+                        R.string.get_started
+                    ),
+                    fontWeight = FontWeight.Bold
+                )
             }
+
             Spacer(Modifier.height(18.dp))
+
             Text(
-                "For adults aged 18 and above",
+                androidx.compose.ui.res.stringResource(
+                    R.string.adults_only
+                ),
                 color = MutedText,
                 fontSize = 13.sp
             )
         }
     }
 }
-
 @Composable
 fun CountryPickerField(
     label: String,
