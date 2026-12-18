@@ -1,3 +1,4 @@
+
 package com.meetkenyans.app
 
 import android.content.Intent
@@ -13,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -194,6 +196,7 @@ object ChatListRepository {
         }.sortedByDescending { it.lastMessageAt ?: it.matchedAt }
     }
 }
+
 @Composable
 fun MessagingScreen(
     onBack: () -> Unit,
@@ -399,8 +402,27 @@ fun ConversationScreen(
     var error by remember { mutableStateOf("") }
     var balanceMessage by remember { mutableStateOf("") }
     var myUserId by remember { mutableStateOf("") }
-    var pendingRequestId by remember { mutableStateOf<String?>(null) }
-    var pendingRequestContent by remember { mutableStateOf<String?>(null) }
+
+    var pendingRequestId by rememberSaveable(otherUserId) {
+        mutableStateOf<String?>(null)
+    }
+    var pendingRequestContent by rememberSaveable(otherUserId) {
+        mutableStateOf<String?>(null)
+    }
+
+    // Save media retry details through ordinary activity/process recreation.
+    var pendingMediaRequestId by rememberSaveable(otherUserId) {
+        mutableStateOf<String?>(null)
+    }
+    var pendingMediaType by rememberSaveable(otherUserId) {
+        mutableStateOf<String?>(null)
+    }
+    var pendingMediaUri by rememberSaveable(otherUserId) {
+        mutableStateOf<String?>(null)
+    }
+    var pendingMediaObjectPath by rememberSaveable(otherUserId) {
+        mutableStateOf<String?>(null)
+    }
 
     suspend fun markConversationRead() {
         SupabaseClient.client.postgrest.rpc(
@@ -467,7 +489,15 @@ fun ConversationScreen(
             runCatching { client.realtime.removeChannel(channel) }
         }
     }
-        fun sendCurrentMessage() {
+
+    fun clearPendingMedia() {
+        pendingMediaRequestId = null
+        pendingMediaType = null
+        pendingMediaUri = null
+        pendingMediaObjectPath = null
+    }
+
+    fun sendCurrentMessage() {
         if (sending || draft.isBlank()) return
 
         val messageText = draft.trim()
@@ -521,8 +551,14 @@ fun ConversationScreen(
         }
     }
 
-    fun uploadSelectedMedia(uri: Uri?, mediaType: String) {
-        if (uri == null || sending) return
+    // This function always reuses the saved request ID.
+    // If the upload path has already been saved, it skips uploading entirely.
+    fun processPendingMedia(uriOverride: Uri? = null) {
+        if (sending) return
+
+        val requestId = pendingMediaRequestId ?: return
+        val mediaType = pendingMediaType ?: return
+        val savedPath = pendingMediaObjectPath
 
         scope.launch {
             sending = true
@@ -530,24 +566,43 @@ fun ConversationScreen(
             balanceMessage = ""
 
             try {
-                val mimeType = context.contentResolver.getType(uri)
-                    ?: throw IllegalArgumentException("Could not identify this file format.")
+                var objectPath = savedPath
 
-                val bytes = context.contentResolver.openInputStream(uri)?.use {
-                    it.readBytes()
-                } ?: throw IllegalStateException("Could not read the selected file.")
+                if (objectPath.isNullOrBlank()) {
+                    val selectedUri = uriOverride
+                        ?: pendingMediaUri?.let { Uri.parse(it) }
+                        ?: throw IllegalStateException(
+                            "Please select the same file again to continue this upload."
+                        )
 
-                if (bytes.size > 50 * 1024 * 1024) {
-                    throw IllegalArgumentException("The selected file exceeds the 50 MB limit.")
+                    val mimeType = context.contentResolver.getType(selectedUri)
+                        ?: throw IllegalArgumentException(
+                            "Could not identify this file format."
+                        )
+
+                    val bytes = context.contentResolver.openInputStream(selectedUri)?.use {
+                        it.readBytes()
+                    } ?: throw IllegalStateException(
+                        "Could not read the selected file. Please select it again."
+                    )
+
+                    if (bytes.size > 50 * 1024 * 1024) {
+                        throw IllegalArgumentException(
+                            "The selected file exceeds the 50 MB limit."
+                        )
+                    }
+
+                    objectPath = repository.uploadChatMedia(
+                        bytes = bytes,
+                        mediaType = mediaType,
+                        mimeType = mimeType,
+                        requestId = requestId
+                    )
+
+                    // Save the successful upload path before calling the paid RPC.
+                    // If the RPC response is lost, Retry will not upload again.
+                    pendingMediaObjectPath = objectPath
                 }
-
-                val requestId = UUID.randomUUID().toString()
-                val objectPath = repository.uploadChatMedia(
-                    bytes = bytes,
-                    mediaType = mediaType,
-                    mimeType = mimeType,
-                    requestId = requestId
-                )
 
                 val result = repository.sendPaidMedia(
                     receiverId = otherUserId,
@@ -565,94 +620,91 @@ fun ConversationScreen(
                         "Video sent. 17 coins charged."
                     }
 
+                    clearPendingMedia()
                     loadMessages(showLoading = false)
                 } else {
                     error = when (result.status.lowercase()) {
-                        "insufficient_coins" ->
-                            if (mediaType == "photo") {
+                        "insufficient_coins" -> {
+                            val message = if (mediaType == "photo") {
                                 "You need 9 coins to send a photo."
                             } else {
                                 "You need 17 coins to send a video."
                             }
-                        "not_matched" ->
+                            // This is a definite rejection, not an ambiguous timeout.
+                            clearPendingMedia()
+                            message
+                        }
+
+                        "not_matched" -> {
+                            clearPendingMedia()
                             "You can only send media to someone you have matched with."
-                        "blocked" ->
+                        }
+
+                        "blocked" -> {
+                            clearPendingMedia()
                             "Media messaging is unavailable for this conversation."
+                        }
+
                         "upload_not_found" ->
-                            "The upload could not be verified. Please select the file and try again."
+                            "The upload could not be verified. Please retry."
+
                         else ->
-                            "Media could not be sent. Please try again."
+                            "Media could not be sent. Please retry."
                     }
                 }
             } catch (e: Exception) {
-                error = e.message ?: "Media could not be sent. Please try again."
+                // Keep request ID and object path. The server may have completed
+                // the request even if the response did not reach this device.
+                error = e.message
+                    ?: "Media could not be sent. Your request has been kept for retry."
             } finally {
                 sending = false
             }
         }
     }
 
-    fun unlockAndOpenMedia(media: ChatMediaRecord) {
+    fun uploadSelectedMedia(uri: Uri?, mediaType: String) {
+        if (uri == null || sending) return
+
+        // Do not replace an unresolved request with a new request.
+        if (pendingMediaRequestId != null) {
+            if (pendingMediaType != mediaType) {
+                error = "Please finish or retry your pending media request first."
+                return
+            }
+
+            // Keep the same request ID, but use the newly selected file URI.
+            pendingMediaUri = uri.toString()
+            pendingMediaObjectPath = null
+            processPendingMedia(uri)
+            return
+        }
+
+        pendingMediaRequestId = UUID.randomUUID().toString()
+        pendingMediaType = mediaType
+        pendingMediaUri = uri.toString()
+        pendingMediaObjectPath = null
+
+        processPendingMedia(uri)
+    }
+
+    fun retryPendingMedia() {
         if (sending) return
 
-        scope.launch {
-            sending = true
-            error = ""
-            balanceMessage = ""
+        val savedPath = pendingMediaObjectPath
+        if (!savedPath.isNullOrBlank()) {
+            // The file is already uploaded. Retry only the paid RPC.
+            processPendingMedia()
+            return
+        }
 
-            try {
-                val mine = media.senderId == myUserId
-
-                if (!mine && media.id !in unlockedMediaIds) {
-                    val result = repository.unlockMedia(media.id)
-
-                    if (
-                        result.status != "success" &&
-                        result.status != "already_unlocked"
-                    ) {
-                        error = when (result.status.lowercase()) {
-                            "insufficient_coins" ->
-                                if (media.mediaType == "photo") {
-                                    "You need 9 coins to unlock this photo."
-                                } else {
-                                    "You need 12 coins to unlock this video."
-                                }
-                            "not_authorized" ->
-                                "Only the recipient can unlock this media."
-                            "not_matched" ->
-                                "You are no longer matched with this person."
-                            "blocked" ->
-                                "This media is unavailable."
-                            else ->
-                                "Media could not be unlocked. Please try again."
-                        }
-                        return@launch
-                    }
-
-                    unlockedMediaIds = unlockedMediaIds + media.id
-                    balanceMessage = result.remainingCoins?.let {
-                        "Media unlocked. Remaining coins: $it"
-                    } ?: "Media unlocked."
-                }
-
-                val signedUrl = repository.createMediaUrl(media.objectPath)
-                val mimeType = if (media.mediaType == "photo") {
-                    "image/*"
-                } else {
-                    "video/*"
-                }
-
-                val intent = Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(Uri.parse(signedUrl), mimeType)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-
-                context.startActivity(intent)
-            } catch (e: Exception) {
-                error = e.message ?: "Unable to open this media."
-            } finally {
-                sending = false
-            }
+        val savedUri = pendingMediaUri
+        if (savedUri != null) {
+            // Try the saved URI first. If Android no longer grants access,
+            // the user can choose the file again below.
+            processPendingMedia(Uri.parse(savedUri))
+        } else {
+            error = "Please select the same file again to continue your pending request."
         }
     }
 
@@ -669,9 +721,12 @@ fun ConversationScreen(
     }
 
     val mediaByMessageId = remember(mediaRecords) {
-        mediaRecords.associateBy { it.messageId }
+        mediaRecords.mapNotNull { media ->
+            media.messageId?.let { it to media }
+        }.toMap()
     }
-        Column(
+
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(ChatBackground)
@@ -735,8 +790,7 @@ fun ConversationScreen(
                         }
                     ) {
                         if (media != null) {
-                            val unlocked =
-                                mine || media.id in unlockedMediaIds
+                            val unlocked = mine || media.id in unlockedMediaIds
 
                             Card(
                                 modifier = Modifier.widthIn(max = 280.dp),
@@ -771,7 +825,18 @@ fun ConversationScreen(
                                         )
                                         Button(
                                             onClick = {
-                                                unlockAndOpenMedia(media)
+                                                unlockAndOpenMedia(
+                                                    media = media,
+                                                    myUserId = myUserId,
+                                                    unlockedMediaIds = unlockedMediaIds,
+                                                    onUnlocked = { unlockedMediaIds = it },
+                                                    onBalance = { balanceMessage = it },
+                                                    onError = { error = it },
+                                                    onSending = { sending = it },
+                                                    repository = repository,
+                                                    context = context,
+                                                    scope = scope
+                                                )
                                             },
                                             enabled = !sending,
                                             colors = ButtonDefaults.buttonColors(
@@ -792,7 +857,18 @@ fun ConversationScreen(
                                         )
                                         Button(
                                             onClick = {
-                                                unlockAndOpenMedia(media)
+                                                unlockAndOpenMedia(
+                                                    media = media,
+                                                    myUserId = myUserId,
+                                                    unlockedMediaIds = unlockedMediaIds,
+                                                    onUnlocked = { unlockedMediaIds = it },
+                                                    onBalance = { balanceMessage = it },
+                                                    onError = { error = it },
+                                                    onSending = { sending = it },
+                                                    repository = repository,
+                                                    context = context,
+                                                    scope = scope
+                                                )
                                             },
                                             enabled = !sending,
                                             colors = ButtonDefaults.buttonColors(
@@ -831,6 +907,64 @@ fun ConversationScreen(
             }
         }
 
+        if (pendingMediaRequestId != null) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0D9))
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        "Media send not confirmed",
+                        color = ChatInk,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "Your original request is saved. Retry it before starting another media send.",
+                        color = ChatMuted,
+                        fontSize = 12.sp
+                    )
+
+                    if (error.isNotBlank()) {
+                        Text(error, color = ChatError, fontSize = 12.sp)
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { retryPendingMedia() },
+                            enabled = !sending,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ChatPink
+                            )
+                        ) {
+                            Text("Retry")
+                        }
+
+                        if (pendingMediaObjectPath.isNullOrBlank()) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (pendingMediaType == "photo") {
+                                        photoPicker.launch("image/*")
+                                    } else {
+                                        videoPicker.launch("video/*")
+                                    }
+                                },
+                                enabled = !sending
+                            ) {
+                                Text("Choose file again", color = ChatPink)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         if (balanceMessage.isNotBlank()) {
             Text(
                 balanceMessage,
@@ -840,7 +974,7 @@ fun ConversationScreen(
             )
         }
 
-        if (error.isNotBlank() && messages.isNotEmpty()) {
+        if (error.isNotBlank() && messages.isNotEmpty() && pendingMediaRequestId == null) {
             Text(
                 error,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
@@ -862,7 +996,7 @@ fun ConversationScreen(
             ) {
                 OutlinedButton(
                     onClick = { photoPicker.launch("image/*") },
-                    enabled = !sending,
+                    enabled = !sending && pendingMediaRequestId == null,
                     contentPadding = PaddingValues(horizontal = 10.dp)
                 ) {
                     Text("Photo", color = ChatPink)
@@ -870,7 +1004,7 @@ fun ConversationScreen(
 
                 OutlinedButton(
                     onClick = { videoPicker.launch("video/*") },
-                    enabled = !sending,
+                    enabled = !sending && pendingMediaRequestId == null,
                     contentPadding = PaddingValues(horizontal = 10.dp)
                 ) {
                     Text("Video", color = ChatPink)
@@ -932,6 +1066,85 @@ fun ConversationScreen(
                 color = ChatMuted,
                 fontSize = 10.sp
             )
+        }
+    }
+}
+
+private fun unlockAndOpenMedia(
+    media: ChatMediaRecord,
+    myUserId: String,
+    unlockedMediaIds: Set<String>,
+    onUnlocked: (Set<String>) -> Unit,
+    onBalance: (String) -> Unit,
+    onError: (String) -> Unit,
+    onSending: (Boolean) -> Unit,
+    repository: MessagingRepository,
+    context: android.content.Context,
+    scope: kotlinx.coroutines.CoroutineScope
+) {
+    if (false) return
+
+    scope.launch {
+        onSending(true)
+        onError("")
+        onBalance("")
+
+        try {
+            val mine = media.senderId == myUserId
+
+            if (!mine && media.id !in unlockedMediaIds) {
+                val result = repository.unlockMedia(media.id)
+
+                if (
+                    result.status != "success" &&
+                    result.status != "already_unlocked"
+                ) {
+                    onError(
+                        when (result.status.lowercase()) {
+                            "insufficient_coins" ->
+                                if (media.mediaType == "photo") {
+                                    "You need 9 coins to unlock this photo."
+                                } else {
+                                    "You need 12 coins to unlock this video."
+                                }
+                            "not_authorized" ->
+                                "Only the recipient can unlock this media."
+                            "not_matched" ->
+                                "You are no longer matched with this person."
+                            "blocked" ->
+                                "This media is unavailable."
+                            else ->
+                                "Media could not be unlocked. Please try again."
+                        }
+                    )
+                    return@launch
+                }
+
+                onUnlocked(unlockedMediaIds + media.id)
+                onBalance(
+                    result.remainingCoins?.let {
+                        "Media unlocked. Remaining coins: $it"
+                    } ?: "Media unlocked."
+                )
+            }
+
+            val signedUrl = repository.createMediaUrl(media.objectPath)
+            val mimeType = if (media.mediaType == "photo") {
+                "image/*"
+            } else {
+                "video/*"
+            }
+
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(Uri.parse(signedUrl), mimeType)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            onError(e.message ?: "Unable to open this media.")
+        } finally {
+            onSending(false)
         }
     }
 }
