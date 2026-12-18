@@ -267,53 +267,6 @@ fun MeetKenyansApp(
         }
     }
 }
-    var showWelcome by remember { mutableStateOf(true) }
-
-    MaterialTheme(
-        colorScheme = lightColorScheme(
-            primary = Purple,
-            onPrimary = Color.White,
-            secondary = Pink,
-            onSecondary = Ink,
-            background = Soft,
-            onBackground = Ink,
-            surface = Color.White,
-            onSurface = Ink,
-            surfaceVariant = Color(0xFFFCE4EC),
-            onSurfaceVariant = MutedText,
-            outline = Color(0xFFE7C8D5),
-            error = Color(0xFFB3261E)
-        )
-    ) {
-        Surface(
-            Modifier.fillMaxSize(),
-            color = Soft
-        ) {
-            when {
-                !sessionReady -> {
-                    Box(
-                        Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(color = Gold)
-                    }
-                }
-
-                authenticated -> MainAppScreen(
-                    onLoggedOut = onLoggedOut
-                )
-
-                showWelcome -> WelcomeScreen {
-                    showWelcome = false
-                }
-
-                else -> AccountScreen(
-                    onAuthenticated = onAuthenticated
-                )
-            }
-        }
-    }
-}
 
 @Composable
 fun WelcomeScreen(onStart: () -> Unit) {
@@ -495,7 +448,7 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var dateOfBirth by remember { mutableStateOf("") }
-        var gender by remember { mutableStateOf("Male") }
+    var gender by remember { mutableStateOf("Male") }
     var nationality by remember { mutableStateOf<CountryInfo?>(null) }
     var residenceCountry by remember { mutableStateOf<CountryInfo?>(null) }
     var phoneNumber by remember { mutableStateOf("") }
@@ -704,7 +657,7 @@ fun AccountScreen(onAuthenticated: () -> Unit) {
                 },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
-                            )
+            )
 
             Spacer(Modifier.height(8.dp))
 
@@ -924,7 +877,7 @@ fun MainAppScreen(
     }
 
     if (page == null) {
-                Box(
+        Box(
             Modifier.fillMaxSize().background(Soft),
             contentAlignment = Alignment.Center
         ) {
@@ -936,8 +889,7 @@ fun MainAppScreen(
         }
         return
     }
-
-    fun completeVerificationIntro(destination: String) {
+        fun completeVerificationIntro(destination: String) {
         scope.launch {
             try {
                 ProfileRepository.markVerificationIntroSeen()
@@ -1152,7 +1104,7 @@ fun OptionalVerificationIntro(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
-                    ) {
+        ) {
             TextButton(onClick = onSkip) {
                 Text("Skip")
             }
@@ -1396,7 +1348,8 @@ fun ProfileScreen(
     var loggingOut by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
-        LaunchedEffect(Unit) {
+
+    LaunchedEffect(Unit) {
         loading = true
 
         try {
@@ -1591,7 +1544,8 @@ fun ProfileScreen(
         ) {
             Text("Manage blocked users")
         }
-                Spacer(Modifier.height(24.dp))
+
+        Spacer(Modifier.height(24.dp))
 
         Text(
             "Coins",
