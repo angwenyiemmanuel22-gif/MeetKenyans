@@ -498,7 +498,7 @@ fun DiscoveryScreen(
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                            .fillMaxWidth()
                 .padding(
                     start = 20.dp,
                     end = 12.dp,
@@ -941,7 +941,7 @@ private fun DiscoveryProfileImage(
                 bitmap = imageBitmap!!,
                 contentDescription = "Member profile photo",
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
+                contentScale = ContentScale.Fit
             )
         } else {
             Text(
