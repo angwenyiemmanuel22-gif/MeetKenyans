@@ -1,4 +1,3 @@
-
 package com.meetkenyans.app
 
 import io.github.jan.supabase.auth.auth
@@ -56,7 +55,7 @@ data class ChatMediaRecord(
     val objectPath: String,
     val status: String,
     @SerialName("message_id")
-    val messageId: String,
+    val messageId: String? = null,
     @SerialName("created_at")
     val createdAt: String
 )
