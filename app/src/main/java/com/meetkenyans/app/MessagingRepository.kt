@@ -1,3 +1,4 @@
+
 package com.meetkenyans.app
 
 import io.github.jan.supabase.auth.auth
@@ -166,7 +167,9 @@ class MessagingRepository {
                 path = path,
                 data = bytes
             ) {
-                upsert = false
+                // Reusing the same request ID reuses the same object path.
+                // This permits recovery if an upload response was lost.
+                upsert = true
                 contentType = ContentType.parse(normalizedMime)
             }
 
